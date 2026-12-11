@@ -267,7 +267,7 @@ async def test_a_legacy_bridge_entry_is_never_looked_up(hass: HomeAssistant, app
 
 def test_moved_secure_port_skips_the_current_port_and_5684(monkeypatch) -> None:
     advertised = (MULTICAST_SECURE_PORT, OLD_PORT, NEW_PORT)
-    monkeypatch.setattr(probing, "_discover_advertised_ports", lambda host: (advertised, 5683))
+    monkeypatch.setattr(probing, "_discover_advertised_ports", lambda host, **_: (advertised, 5683))
     # The conftest stub replaces the function itself; call the real one.
     assert _real_moved_secure_port(HOST, OLD_PORT) == NEW_PORT
 
@@ -278,7 +278,7 @@ def test_moved_secure_port_skips_the_current_port_and_5684(monkeypatch) -> None:
 def test_moved_secure_port_reports_a_live_current_port_when_asked(monkeypatch) -> None:
     """A moved port still wins; the current one only when nothing else answers."""
     advertised: tuple[int, ...] = (OLD_PORT, NEW_PORT)
-    monkeypatch.setattr(probing, "_discover_advertised_ports", lambda host: (advertised, 5683))
+    monkeypatch.setattr(probing, "_discover_advertised_ports", lambda host, **_: (advertised, 5683))
     assert _real_moved_secure_port(HOST, OLD_PORT, include_current=True) == NEW_PORT
 
     advertised = (OLD_PORT,)
@@ -294,7 +294,7 @@ def test_the_probe_scan_reports_a_live_current_port_when_asked(
 ) -> None:
     """A flat board advertises nothing; the ClientHello scan finding the
     stored port is a board that came up during the failed handshake."""
-    monkeypatch.setattr(probing, "_discover_advertised_ports", lambda host: ((), None))
+    monkeypatch.setattr(probing, "_discover_advertised_ports", lambda host, **_: ((), None))
     monkeypatch.setattr(probing, "_clienthello_scan", lambda host, ports, preferred: live)
     assert (
         _real_moved_secure_port(HOST, OLD_PORT, probe_scan=True, include_current=True) == expected

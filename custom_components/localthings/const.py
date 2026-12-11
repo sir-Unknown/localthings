@@ -235,9 +235,18 @@ SWEEP_LAST_PORT = 60999
 SWEEP_DATAGRAMS_PER_SECOND = 400
 SWEEP_TIMEOUT_S = 90.0
 SWEEP_REPLY_GRACE_S = 1.5
-# A failed sweep is not repeated for this long, so a switched-off device does
-# not cost a sweep on every reconnect attempt.
+# A failed sweep backs off: the next one waits SWEEP_RETRY_INTERVAL_S, doubling
+# per further failure (300, 600, 1200, 2400 s). After SWEEP_MAX_FAILURES in a
+# row the host is not swept again until a setup flow or a Home Assistant
+# restart. Only reached when the device is up and its port moved, but the
+# sweep still found nothing.
 SWEEP_RETRY_INTERVAL_S = 300.0
+SWEEP_MAX_FAILURES = 5
+# Before a sweep, ICMP or TCP must prove the device is up and its old endpoint
+# gone, so a switched-off device costs no sweep (see probing._sweep_warranted).
+# The HW-Q990B refuses TCP on 5683 with a RST while it is on.
+SWEEP_GATE_TCP_PORT = 5683
+SWEEP_GATE_ATTEMPTS = 2
 
 # IoTivity classic's multicast secure socket, bound to INADDR_ANY, so a
 # ClientHello to it draws a first flight on any board in this family (issue
