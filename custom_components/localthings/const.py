@@ -247,6 +247,17 @@ SWEEP_MAX_FAILURES = 5
 # The HW-Q990B refuses TCP on 5683 with a RST while it is on.
 SWEEP_GATE_TCP_PORT = 5683
 SWEEP_GATE_ATTEMPTS = 2
+# After a power cycle the network comes up before the OCF stack, and a sweep
+# started in that window misses a plaintext socket bound behind it (measured on
+# the HW-Q990B: the first sweep, started ~20 s after the outage, found nothing;
+# the socket was there minutes later). IoTivity binds its multicast socket on
+# UDP 5683 when the stack starts, and it stays bound while the stack runs
+# (HW-Q990B, HW-Q800C in #977). So a reconnect sweep waits until 5683 is bound,
+# then SWEEP_STACK_GRACE_S more. A board that never binds 5683 is swept once
+# SWEEP_BOOT_FALLBACK_S has passed since the host was first seen up again.
+SWEEP_STACK_PORT = 5683
+SWEEP_STACK_GRACE_S = 30.0
+SWEEP_BOOT_FALLBACK_S = 300.0
 
 # IoTivity classic's multicast secure socket, bound to INADDR_ANY, so a
 # ClientHello to it draws a first flight on any board in this family (issue
