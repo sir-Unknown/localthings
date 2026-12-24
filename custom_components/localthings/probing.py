@@ -41,7 +41,6 @@ from .const import (
     SWEEP_MAX_FAILURES,
     SWEEP_REPLY_GRACE_S,
     SWEEP_RETRY_INTERVAL_S,
-    SWEEP_STACK_GRACE_S,
     SWEEP_STACK_PORT,
     SWEEP_TIMEOUT_S,
 )
@@ -561,7 +560,6 @@ def _discover_advertised_ports(
             break
         _SWEEP_FAILURES.pop(host, None)
         _HOST_UP_SINCE.pop(host, None)
-        _STACK_UP_SINCE.pop(host, None)
         _SWEPT_PLAINTEXT_PORTS[host] = found
         candidates = [found]
     _LOGGER.debug("Plaintext CoAP on %s: answered on %s, advertised %s", host, answered, ports)
@@ -589,7 +587,6 @@ def _sweep_warranted(host: str, stale_port: int | None, now: float) -> bool:
         warranted = _host_answers_tcp(host)
     elif not _udp_port_refused(host, stale_port):
         _HOST_UP_SINCE.pop(host, None)
-        _STACK_UP_SINCE.pop(host, None)
         warranted = False
     else:
         warranted = _stack_ready(host, now)
@@ -598,22 +595,22 @@ def _sweep_warranted(host: str, stale_port: int | None, now: float) -> bool:
 
 
 def _stack_ready(host: str, now: float) -> bool:
-    """Whether a host seen up again has had time to start its OCF stack.
+    """Whether a host seen up again has started its OCF stack.
 
-    Ready SWEEP_STACK_GRACE_S after SWEEP_STACK_PORT is first seen bound, or
-    SWEEP_BOOT_FALLBACK_S after the host was first seen up if it never is.
+    Ready once SWEEP_STACK_PORT is bound, or SWEEP_BOOT_FALLBACK_S after the
+    host was first seen up if it never is.
     """
     host_up = _HOST_UP_SINCE.setdefault(host, now)
-    if _udp_port_refused(host, SWEEP_STACK_PORT):
-        _STACK_UP_SINCE.pop(host, None)
-        waited, needed = now - host_up, SWEEP_BOOT_FALLBACK_S
-        reason = f"port {SWEEP_STACK_PORT} not bound yet"
-    else:
-        waited, needed = now - _STACK_UP_SINCE.setdefault(host, now), SWEEP_STACK_GRACE_S
-        reason = f"port {SWEEP_STACK_PORT} bound"
-    if waited < needed:
+    if not _udp_port_refused(host, SWEEP_STACK_PORT):
+        return True
+    waited = now - host_up
+    if waited < SWEEP_BOOT_FALLBACK_S:
         _LOGGER.debug(
-            "CoAP sweep of %s deferred: %s, %.0f of %.0f s waited", host, reason, waited, needed
+            "CoAP sweep of %s deferred: port %d not bound yet, %.0f of %.0f s waited",
+            host,
+            SWEEP_STACK_PORT,
+            waited,
+            SWEEP_BOOT_FALLBACK_S,
         )
         return False
     return True
@@ -656,10 +653,9 @@ _SWEPT_PLAINTEXT_PORTS: dict[str, int] = {}
 _SWEEP_FAILURES: dict[str, tuple[int, float]] = {}
 
 
-# When a host was first seen up again with its stored port gone, and when its
-# OCF stack port was first seen bound after that (see `_stack_ready`).
+# When a host was first seen up again with its stored port gone (see
+# `_stack_ready`).
 _HOST_UP_SINCE: dict[str, float] = {}
-_STACK_UP_SINCE: dict[str, float] = {}
 
 
 def _sweep_allowed(host: str, now: float) -> bool:
