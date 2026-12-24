@@ -556,9 +556,18 @@ def _discover_advertised_ports(
             break
         found = _sweep_plaintext_port(host)
         if found is None:
-            _record_sweep_failure(host, time.monotonic())
+            _record_sweep_failure(host, time.monotonic(), "found no plaintext port")
             break
-        _SWEEP_FAILURES.pop(host, None)
+        if stale_port is not None and _SWEPT_FOR_STALE_PORT.get(host) == stale_port:
+            # The last sweep already answered for this stored port, and the
+            # device still is not reachable on what it found: the secure side
+            # does not serve. Back off as for a failed sweep.
+            _record_sweep_failure(
+                host, time.monotonic(), f"found {found} again, but the device did not connect"
+            )
+        else:
+            _SWEEP_FAILURES.pop(host, None)
+        _SWEPT_FOR_STALE_PORT[host] = stale_port
         _HOST_UP_SINCE.pop(host, None)
         _SWEPT_PLAINTEXT_PORTS[host] = found
         candidates = [found]
@@ -651,6 +660,10 @@ def _host_answers_tcp(host: str) -> bool:
 _SWEPT_PLAINTEXT_PORTS: dict[str, int] = {}
 # Consecutive failed sweeps per host, and when the last one ended.
 _SWEEP_FAILURES: dict[str, tuple[int, float]] = {}
+# The stored secure port each host's last successful sweep was run for. A
+# connection on what that sweep found replaces the stored port, so a later
+# sweep for the same stored port means the find did not take.
+_SWEPT_FOR_STALE_PORT: dict[str, int | None] = {}
 
 
 # When a host was first seen up again with its stored port gone (see
@@ -669,22 +682,23 @@ def _sweep_allowed(host: str, now: float) -> bool:
     return now - last_at >= SWEEP_RETRY_INTERVAL_S * 2 ** (failures - 1)
 
 
-def _record_sweep_failure(host: str, now: float) -> None:
+def _record_sweep_failure(host: str, now: float, what: str) -> None:
     failures = _SWEEP_FAILURES.get(host, (0, 0.0))[0] + 1
     _SWEEP_FAILURES[host] = (failures, now)
     if failures >= SWEEP_MAX_FAILURES:
         _LOGGER.warning(
-            "CoAP sweep of %s found no plaintext port (%d/%d); not sweeping it again "
+            "CoAP sweep of %s %s (%d/%d); not sweeping it again "
             "until it is set up anew or Home Assistant restarts",
             host,
+            what,
             failures,
             SWEEP_MAX_FAILURES,
         )
     else:
         _LOGGER.warning(
-            "CoAP sweep of %s found no plaintext port (%d/%d); next sweep in %.0f s "
-            "at the earliest",
+            "CoAP sweep of %s %s (%d/%d); next sweep in %.0f s at the earliest",
             host,
+            what,
             failures,
             SWEEP_MAX_FAILURES,
             SWEEP_RETRY_INTERVAL_S * 2 ** (failures - 1),
