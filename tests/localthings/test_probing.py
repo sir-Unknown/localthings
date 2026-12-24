@@ -385,6 +385,8 @@ def test_discover_advertised_ports_is_silent_on_a_non_appliance(monkeypatch) -> 
         "smartthings_local.protocol.ocf_discovery.discover_ocf_secure_ports",
         lambda host, **kwargs: _FakeDiscovery(error_code="no_ocf_response"),
     )
+    # A host that answers nothing at all is not swept.
+    monkeypatch.setattr(probing, "_host_answers_tcp", lambda host: False)
     assert probing._discover_advertised_ports("10.0.0.1") == ((), None)
 
 
@@ -782,7 +784,7 @@ def _patch_stacks(monkeypatch, identities: dict, responders=None):
     multicast enumeration returns `responders` (None: must not run)."""
     from custom_components.localthings import probing
 
-    monkeypatch.setattr(probing, "_discover_advertised_ports", lambda host: ((41000,), 5683))
+    monkeypatch.setattr(probing, "_discover_advertised_ports", lambda host, **_: ((41000,), 5683))
     monkeypatch.setattr(probing, "_read_plaintext_identity", lambda host, port: identities[port])
     monkeypatch.setattr(probing, "_legacy_http_open", lambda host: False)
 
@@ -915,7 +917,7 @@ def _patch_scan(monkeypatch, selected: int | None) -> None:
 def test_moved_secure_port_prefers_the_advertised_answer(monkeypatch) -> None:
     from custom_components.localthings import probing
 
-    monkeypatch.setattr(probing, "_discover_advertised_ports", lambda host: ((49160,), 49160))
+    monkeypatch.setattr(probing, "_discover_advertised_ports", lambda host, **_: ((49160,), 49160))
     _patch_scan(monkeypatch, 49154)
     assert _real_moved_secure_port("10.0.0.1", 40294, probe_scan=True) == 49160
 
@@ -924,7 +926,7 @@ def test_moved_secure_port_falls_back_to_the_clienthello_probe(monkeypatch) -> N
     """AV boards advertise nothing in plaintext, so only the probe finds a move."""
     from custom_components.localthings import probing
 
-    monkeypatch.setattr(probing, "_discover_advertised_ports", lambda host: ((), None))
+    monkeypatch.setattr(probing, "_discover_advertised_ports", lambda host, **_: ((), None))
     _patch_scan(monkeypatch, 48729)
     assert _real_moved_secure_port("10.0.0.1", 40294, probe_scan=True) == 48729
 
@@ -935,7 +937,7 @@ def test_moved_secure_port_never_returns_the_wildcard_multicast_port(
     """5684 answers on any board (#482), so it never counts as a move."""
     from custom_components.localthings import probing
 
-    monkeypatch.setattr(probing, "_discover_advertised_ports", lambda host: ((), None))
+    monkeypatch.setattr(probing, "_discover_advertised_ports", lambda host, **_: ((), None))
     _patch_scan(monkeypatch, 5684)
     assert _real_moved_secure_port("10.0.0.1", 40294, probe_scan=True) is None
 
@@ -945,7 +947,7 @@ def test_moved_secure_port_reports_no_move_on_same_port_or_no_answer(
 ) -> None:
     from custom_components.localthings import probing
 
-    monkeypatch.setattr(probing, "_discover_advertised_ports", lambda host: ((), None))
+    monkeypatch.setattr(probing, "_discover_advertised_ports", lambda host, **_: ((), None))
     _patch_scan(monkeypatch, 40294)
     assert _real_moved_secure_port("10.0.0.1", 40294, probe_scan=True) is None
     _patch_scan(monkeypatch, None)
@@ -990,3 +992,100 @@ def test_ocf_responders_is_empty_for_an_unresolvable_host(monkeypatch) -> None:
     monkeypatch.setattr(socket, "getaddrinfo", _fail)
 
     assert probing._ocf_responders("nowhere.lan") == ()
+
+
+def _silent_conventional_ports(monkeypatch, sweeps: list) -> None:
+    """Nothing answers 5683/49153; record every sweep instead of running it."""
+    from custom_components.localthings import probing
+
+    monkeypatch.setattr(
+        "smartthings_local.protocol.ocf_discovery.discover_ocf_secure_ports",
+        lambda host, **kwargs: _FakeDiscovery(error_code="no_ocf_response"),
+    )
+    monkeypatch.setattr(probing, "_SWEPT_PLAINTEXT_PORTS", {})
+    monkeypatch.setattr(probing, "_SWEEP_FAILURES", {})
+
+    def _sweep(host):
+        sweeps.append(host)
+
+    monkeypatch.setattr(probing, "_sweep_plaintext_port", _sweep)
+
+
+@pytest.mark.parametrize(
+    ("stale_port", "refused", "tcp_answers", "expected_sweeps"),
+    [
+        # Reconnect after a power cycle: the old socket is gone, so ICMP refuses.
+        (40294, True, True, 1),
+        # Reconnect while off or in standby: the old port is silent.
+        (40294, False, True, 0),
+        (40294, False, False, 0),
+        # Setup on a live host.
+        (None, False, True, 1),
+        # Setup on a switched-off or mistyped address.
+        (None, False, False, 0),
+    ],
+)
+def test_sweep_runs_only_when_the_device_is_up_and_its_port_moved(
+    monkeypatch, stale_port, refused, tcp_answers, expected_sweeps
+) -> None:
+    from custom_components.localthings import probing
+
+    sweeps: list = []
+    _silent_conventional_ports(monkeypatch, sweeps)
+    monkeypatch.setattr(probing, "_udp_port_refused", lambda host, port: refused)
+    monkeypatch.setattr(probing, "_host_answers_tcp", lambda host: tcp_answers)
+
+    assert probing._discover_advertised_ports("10.0.0.1", stale_port=stale_port) == ((), None)
+    assert len(sweeps) == expected_sweeps
+
+
+def test_udp_port_refused_tells_a_closed_port_from_a_bound_one(monkeypatch, socket_enabled) -> None:
+    """Loopback delivers ICMP port-unreachable like the routed path does."""
+    import socket
+
+    from custom_components.localthings import probing
+
+    monkeypatch.setattr(probing, "LIVENESS_PROBE_TIMEOUT_S", 0.2)
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as bound:
+        bound.bind(("127.0.0.1", 0))
+        port = bound.getsockname()[1]
+        assert probing._udp_port_refused("127.0.0.1", port) is False
+    assert probing._udp_port_refused("127.0.0.1", port) is True
+
+
+def test_failed_sweeps_back_off_doubling_and_then_stop(monkeypatch, caplog) -> None:
+    from custom_components.localthings import probing
+
+    monkeypatch.setattr(probing, "_SWEEP_FAILURES", {})
+    host = "10.0.0.1"
+    assert probing._sweep_allowed(host, 0.0)
+
+    now = 0.0
+    for wait in (300.0, 600.0, 1200.0, 2400.0):
+        probing._record_sweep_failure(host, now)
+        assert not probing._sweep_allowed(host, now + wait - 1)
+        now += wait
+        assert probing._sweep_allowed(host, now)
+
+    probing._record_sweep_failure(host, now)
+    assert not probing._sweep_allowed(host, now + 1e9)
+
+    warnings = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert len(warnings) == 5
+    assert "(1/5); next sweep in 300 s" in warnings[0]
+    assert "(5/5); not sweeping it again" in warnings[4]
+
+
+def test_setup_sweeps_again_after_reconnects_gave_up(monkeypatch) -> None:
+    from custom_components.localthings import probing
+
+    sweeps: list = []
+    _silent_conventional_ports(monkeypatch, sweeps)
+    monkeypatch.setattr(probing, "_udp_port_refused", lambda host, port: True)
+    monkeypatch.setattr(probing, "_host_answers_tcp", lambda host: True)
+    monkeypatch.setattr(probing, "_SWEEP_FAILURES", {"10.0.0.1": (5, 0.0)})
+
+    probing._discover_advertised_ports("10.0.0.1", stale_port=40294)
+    assert sweeps == []
+    probing._discover_advertised_ports("10.0.0.1")
+    assert sweeps == ["10.0.0.1"]

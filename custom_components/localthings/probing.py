@@ -34,7 +34,10 @@ from .const import (
     PROBE_PORT_RANGE,
     SWEEP_DATAGRAMS_PER_SECOND,
     SWEEP_FIRST_PORT,
+    SWEEP_GATE_ATTEMPTS,
+    SWEEP_GATE_TCP_PORT,
     SWEEP_LAST_PORT,
+    SWEEP_MAX_FAILURES,
     SWEEP_REPLY_GRACE_S,
     SWEEP_RETRY_INTERVAL_S,
     SWEEP_TIMEOUT_S,
@@ -498,7 +501,9 @@ def _appliance_responders(host: str) -> list:
     ]
 
 
-def _discover_advertised_ports(host: str) -> tuple[tuple[int, ...], int | None]:
+def _discover_advertised_ports(
+    host: str, *, stale_port: int | None = None
+) -> tuple[tuple[int, ...], int | None]:
     """Secure ports the device advertises, and the plaintext port that answered.
 
     Candidates go out one at a time, stopping at the first port that
@@ -539,23 +544,117 @@ def _discover_advertised_ports(host: str) -> tuple[tuple[int, ...], int | None]:
             break
         # Nothing answered on any conventional port. Boards whose plaintext
         # socket is kernel-assigned (Samsung HW-Q990B) are only found by asking
-        # every port.
+        # every port -- but only when the device is up and its port has moved.
         swept = True
+        now = time.monotonic()
+        if stale_port is None:
+            # A user setting the device up always gets a sweep.
+            _SWEEP_FAILURES.pop(host, None)
+        if not _sweep_allowed(host, now) or not _sweep_warranted(host, stale_port):
+            break
         found = _sweep_plaintext_port(host)
         if found is None:
+            _record_sweep_failure(host, time.monotonic())
             break
+        _SWEEP_FAILURES.pop(host, None)
         _SWEPT_PLAINTEXT_PORTS[host] = found
         candidates = [found]
     _LOGGER.debug("Plaintext CoAP on %s: answered on %s, advertised %s", host, answered, ports)
     return tuple(ports), answered
 
 
+def _sweep_warranted(host: str, stale_port: int | None) -> bool:
+    """Whether the device is up and its endpoint is gone, so a sweep can pay off.
+
+    A switched-off or unplugged device and one in standby look the same to
+    the conventional ports: silence. A sweep then only burns its full budget.
+    What tells them apart is ICMP, which a routed path delivers (measured on
+    the HW-Q990B across a VLAN boundary):
+
+    - Reconnect (`stale_port` is the stored secure port): sweep only if that
+      port is refused. A refusal proves the host is up and the socket is
+      gone, which is what a power cycle does. A socket still bound (standby)
+      stays silent, and so does a host that is off.
+    - Setup (`stale_port` is None): sweep only if the host answers TCP at
+      all, with a RST or a SYN-ACK. A mistyped or switched-off address
+      answers nothing and costs no sweep.
+    """
+    if stale_port is not None:
+        warranted = _udp_port_refused(host, stale_port)
+    else:
+        warranted = _host_answers_tcp(host)
+    _LOGGER.debug("CoAP sweep of %s warranted: %s (stale port %s)", host, warranted, stale_port)
+    return warranted
+
+
+def _udp_port_refused(host: str, port: int) -> bool:
+    """True if `host` answers a datagram to `port` with ICMP port-unreachable."""
+    for _ in range(SWEEP_GATE_ATTEMPTS):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.settimeout(LIVENESS_PROBE_TIMEOUT_S)
+            try:
+                sock.connect((host, port))
+                sock.send(b"\x00")
+                sock.recv(1)
+            except ConnectionRefusedError:
+                return True
+            except OSError:
+                # Silence, a reply, or no route: not proof the socket is gone.
+                continue
+    return False
+
+
+def _host_answers_tcp(host: str) -> bool:
+    """True if `host` answers a TCP connect to SWEEP_GATE_TCP_PORT at all."""
+    for _ in range(SWEEP_GATE_ATTEMPTS):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            sock.settimeout(LIVENESS_PROBE_TIMEOUT_S)
+            try:
+                if sock.connect_ex((host, SWEEP_GATE_TCP_PORT)) in (0, errno.ECONNREFUSED):
+                    return True
+            except OSError:
+                continue
+    return False
+
+
 # Plaintext ports found by `_sweep_plaintext_port`, per host. They survive until
 # the device moves, and a stale entry costs one failed read before a new sweep.
 _SWEPT_PLAINTEXT_PORTS: dict[str, int] = {}
-# When a sweep last came back empty, per host: a switched-off device would
-# otherwise pay a full sweep on every reconnect attempt.
-_SWEEP_FAILED_AT: dict[str, float] = {}
+# Consecutive failed sweeps per host, and when the last one ended.
+_SWEEP_FAILURES: dict[str, tuple[int, float]] = {}
+
+
+def _sweep_allowed(host: str, now: float) -> bool:
+    """False while a failed sweep's backoff runs, and for good after
+    SWEEP_MAX_FAILURES in a row."""
+    failures, last_at = _SWEEP_FAILURES.get(host, (0, 0.0))
+    if failures == 0:
+        return True
+    if failures >= SWEEP_MAX_FAILURES:
+        return False
+    return now - last_at >= SWEEP_RETRY_INTERVAL_S * 2 ** (failures - 1)
+
+
+def _record_sweep_failure(host: str, now: float) -> None:
+    failures = _SWEEP_FAILURES.get(host, (0, 0.0))[0] + 1
+    _SWEEP_FAILURES[host] = (failures, now)
+    if failures >= SWEEP_MAX_FAILURES:
+        _LOGGER.warning(
+            "CoAP sweep of %s found no plaintext port (%d/%d); not sweeping it again "
+            "until it is set up anew or Home Assistant restarts",
+            host,
+            failures,
+            SWEEP_MAX_FAILURES,
+        )
+    else:
+        _LOGGER.warning(
+            "CoAP sweep of %s found no plaintext port (%d/%d); next sweep in %.0f s "
+            "at the earliest",
+            host,
+            failures,
+            SWEEP_MAX_FAILURES,
+            SWEEP_RETRY_INTERVAL_S * 2 ** (failures - 1),
+        )
 
 
 def _coap_probe(message_id: int, token: bytes) -> bytes:
@@ -580,13 +679,10 @@ def _sweep_plaintext_port(host: str) -> int | None:
     answers a datagram carrying our token, so a reply is proof; silence is not.
     The kernel's ephemeral range goes first, rate-limited to
     SWEEP_DATAGRAMS_PER_SECOND so neither the soundbar nor any UDP conntrack on
-    the way is flooded. Gives up after SWEEP_TIMEOUT_S, and a failed sweep is
-    not repeated for SWEEP_RETRY_INTERVAL_S.
+    the way is flooded. Gives up after SWEEP_TIMEOUT_S; the caller backs off
+    a failed sweep.
     """
     now = time.monotonic()
-    failed_at = _SWEEP_FAILED_AT.get(host)
-    if failed_at is not None and now - failed_at < SWEEP_RETRY_INTERVAL_S:
-        return None
     token = os.urandom(8)
     ports = [
         *range(SWEEP_FIRST_PORT, SWEEP_LAST_PORT + 1),
@@ -627,10 +723,6 @@ def _sweep_plaintext_port(host: str) -> int | None:
                 data, source = sock.recvfrom(2048)
                 if _is_reply(data, source, host, token):
                     found = source[1]
-    if found is None:
-        _SWEEP_FAILED_AT[host] = time.monotonic()
-    else:
-        _SWEEP_FAILED_AT.pop(host, None)
     _LOGGER.debug("CoAP sweep of %s: %s after %d datagrams", host, found, sent)
     return found
 
@@ -658,7 +750,7 @@ def moved_secure_port(
     not the device's: the responder whose `di` is the entry's `device_id`
     is found over multicast instead.
     """
-    advertised, plaintext_port = _discover_advertised_ports(host)
+    advertised, plaintext_port = _discover_advertised_ports(host, stale_port=current)
     if device_id and plaintext_port is not None:
         identity = _read_plaintext_identity(host, plaintext_port)
         if identity is not None and declares_no_appliance(identity.device_types):
