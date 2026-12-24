@@ -246,7 +246,7 @@ def fake_dtls(monkeypatch):
     monkeypatch.setattr(config_flow, "DtlsTransport", FakeSession)
     monkeypatch.setattr(
         "custom_components.localthings.probing._discover_advertised_ports",
-        lambda host: ((), None),
+        lambda host, **_: ((), None),
     )
     monkeypatch.setattr(
         "custom_components.localthings.probing._read_plaintext_identity",

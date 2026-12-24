@@ -8,6 +8,7 @@ appliance that is simply off isn't asked every poll.
 
 from __future__ import annotations
 
+import threading
 from typing import Any
 from unittest.mock import patch
 
@@ -94,6 +95,7 @@ class _Appliance:
         *,
         probe_scan: bool = False,
         include_current: bool = False,
+        on_silent=None,
     ) -> int | None:
         self.lookups += 1
         self.include_current.append(include_current)
@@ -366,6 +368,68 @@ async def test_the_new_port_still_has_to_pass_the_binding_check(
     assert coordinator._entry.data[CONF_PORT] == OLD_PORT
 
 
+async def test_a_silent_lookup_sweeps_in_the_background_off_the_session_lock(
+    hass: HomeAssistant, monkeypatch
+) -> None:
+    """The sweep can take SWEEP_TIMEOUT_S, so it must neither hold the session
+    lock nor run twice at once; a find makes the next lookup due at once."""
+    coordinator = _coordinator(hass)
+    coordinator._next_rediscovery_ts = 1e12
+
+    release = threading.Event()
+
+    def _sweep(host, stale_port, cancel):
+        release.wait(5)
+        return 45000
+
+    refreshes: list[int] = []
+
+    async def _refresh() -> None:
+        refreshes.append(1)
+
+    monkeypatch.setattr(probing, "sweep_for_moved_port", _sweep)
+    monkeypatch.setattr(coordinator, "async_request_refresh", _refresh)
+
+    async with coordinator._session_lock:
+        coordinator._start_sweep(OLD_PORT)
+        task = coordinator._sweep_task
+        assert task is not None
+        coordinator._start_sweep(OLD_PORT)  # one at a time
+        assert coordinator._sweep_task is task
+        release.set()
+        await task  # completes while the session lock is held elsewhere
+
+    assert refreshes == [1]
+    assert coordinator._next_rediscovery_ts == 0.0
+
+
+async def test_a_sweep_that_finds_nothing_requests_no_refresh(
+    hass: HomeAssistant, monkeypatch
+) -> None:
+    coordinator = _coordinator(hass)
+    refreshes: list[int] = []
+
+    async def _refresh() -> None:
+        refreshes.append(1)
+
+    monkeypatch.setattr(probing, "sweep_for_moved_port", lambda host, stale, cancel: None)
+    monkeypatch.setattr(coordinator, "async_request_refresh", _refresh)
+
+    coordinator._start_sweep(OLD_PORT)
+    assert coordinator._sweep_task is not None
+    await coordinator._sweep_task
+
+    assert refreshes == []
+
+
+async def test_closing_cancels_the_sweep_thread(hass: HomeAssistant) -> None:
+    coordinator = _coordinator(hass)
+    await coordinator.async_close()
+    assert coordinator._sweep_cancel.is_set()
+    coordinator._start_sweep(OLD_PORT)  # a late lookup after close starts nothing
+    assert coordinator._sweep_task is None
+
+
 async def test_a_legacy_bridge_entry_is_never_looked_up(hass: HomeAssistant, appliance) -> None:
     """The 8888 bridge has a fixed port and no CoAP to ask."""
     appliance.live_port = None
@@ -558,7 +622,9 @@ def test_startup_rediscovery_uses_the_stored_read_mode(hass: HomeAssistant) -> N
     per-href board advertises nothing in plaintext."""
     calls = []
 
-    def _recorder(host, current, device_id=None, *, probe_scan=False, include_current=False):
+    def _recorder(
+        host, current, device_id=None, *, probe_scan=False, include_current=False, on_silent=None
+    ):
         calls.append(probe_scan)
 
     with patch.object(probing, "moved_secure_port", _recorder):
@@ -577,9 +643,7 @@ def test_a_board_proven_to_have_device0_is_not_probe_scanned(hass: HomeAssistant
     with patch.object(
         probing,
         "moved_secure_port",
-        lambda host, current, device_id=None, *, probe_scan=False, include_current=False: (
-            calls.append(probe_scan)
-        ),
+        lambda host, current, device_id=None, *, probe_scan=False, **_: calls.append(probe_scan),
     ):
         coordinator._rediscover_port(40294)
 

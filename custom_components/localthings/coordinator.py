@@ -800,6 +800,10 @@ class LocalThingsCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # look a device announcing itself started (async_device_announced).
         self._connecting: Transport | None = None
         self._announce_task: asyncio.Task | None = None
+        # The plaintext-port sweep after a power cycle runs here, off the session
+        # lock; `_sweep_cancel` ends its executor thread on close.
+        self._sweep_task: asyncio.Task | None = None
+        self._sweep_cancel = threading.Event()
         # This device's SSDP announcements reach Home Assistant.
         self._announces = False
         # The last cycle found the board in network standby, session open.
@@ -1634,6 +1638,10 @@ class LocalThingsCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             else self._REDISCOVERY_BACKOFF_MAX_S,
         )
         self._next_rediscovery_ts = now + self._rediscovery_backoff_s
+
+        def _sweep_off_thread() -> None:
+            self.hass.add_job(self._start_sweep, current)
+
         try:
             return probing.moved_secure_port(
                 self._entry.data[CONF_HOST],
@@ -1645,10 +1653,35 @@ class LocalThingsCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 probe_scan=self._av_flat,
                 # A TV comes up during a handshake that started while it was off.
                 include_current=self.is_tv(),
+                on_silent=_sweep_off_thread,
             )
         except Exception as e:
             self._log.debug("secure port lookup failed: %s", e)
             return None
+
+    @callback
+    def _start_sweep(self, stale_port: int) -> None:
+        """Look for a kernel-assigned plaintext port without holding the session
+        lock: the sweep can run for SWEEP_TIMEOUT_S (see probing.sweep_for_moved_port)."""
+        if self._closed or (self._sweep_task is not None and not self._sweep_task.done()):
+            return
+        self._sweep_task = self.hass.async_create_background_task(
+            self._async_sweep(stale_port), name="localthings_sweep"
+        )
+
+    async def _async_sweep(self, stale_port: int) -> None:
+        found = await self.hass.async_add_executor_job(
+            probing.sweep_for_moved_port,
+            self._entry.data[CONF_HOST],
+            stale_port,
+            self._sweep_cancel,
+        )
+        if found is None or self._closed:
+            return
+        # The next reconnect reads the secure port from the plaintext socket
+        # found, so it is due now instead of after the lookup backoff.
+        self._next_rediscovery_ts = 0.0
+        await self.async_request_refresh()
 
     def fragment_length_diagnostics(self) -> dict[str, Any]:
         """An MFL entry's engine state, for the diagnostics download."""
@@ -1843,6 +1876,10 @@ class LocalThingsCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self._announce_task is not None:
             self._announce_task.cancel()
             self._announce_task = None
+        self._sweep_cancel.set()
+        if self._sweep_task is not None:
+            self._sweep_task.cancel()
+            self._sweep_task = None
         if self._freezer_door_recheck is not None:
             self._freezer_door_recheck.cancel()
             self._freezer_door_recheck = None

@@ -15,7 +15,9 @@ import logging
 import os
 import selectors
 import socket
+import threading
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
@@ -306,7 +308,7 @@ def look(host: str) -> HostProbe:
     is why it exists.
     """
     with ThreadPoolExecutor(max_workers=2) as ex:
-        advertised_future = ex.submit(_discover_advertised_ports, host)
+        advertised_future = ex.submit(_discover_advertised_ports, host, sweep=True)
         legacy_future = ex.submit(_legacy_http_open, host)
         try:
             advertised, plaintext_port = advertised_future.result()
@@ -504,7 +506,7 @@ def _appliance_responders(host: str) -> list:
 
 
 def _discover_advertised_ports(
-    host: str, *, stale_port: int | None = None
+    host: str, *, sweep: bool = False
 ) -> tuple[tuple[int, ...], int | None]:
     """Secure ports the device advertises, and the plaintext port that answered.
 
@@ -517,6 +519,10 @@ def _discover_advertised_ports(
     is TTL 1, so it finds nothing on the routed or VLAN'd install this
     integration keeps meeting (issues #192, #321), and since 5683 is bound
     to INADDR_ANY there is nothing it would add (issue #482).
+
+    With `sweep`, a device nothing answers for is swept for its plaintext port
+    (setup, which a user is waiting on). A reconnect sweeps in the background
+    instead (`sweep_for_moved_port`): this runs under the session lock.
     """
     from smartthings_local.protocol.ocf_discovery import discover_ocf_secure_ports
 
@@ -526,7 +532,6 @@ def _discover_advertised_ports(
     remembered = _SWEPT_PLAINTEXT_PORTS.get(host)
     if remembered is not None and remembered not in candidates:
         candidates.insert(0, remembered)
-    swept = False
     while True:
         for port in candidates:
             result = discover_ocf_secure_ports(
@@ -542,37 +547,55 @@ def _discover_advertised_ports(
                     ports.append(advertised)
             if ports:
                 break
-        if ports or answered is not None or swept:
+        if ports or answered is not None or not sweep:
             break
         # Nothing answered on any conventional port. Boards whose plaintext
         # socket is kernel-assigned (Samsung HW-Q990B) are only found by asking
-        # every port -- but only when the device is up and its port has moved.
-        swept = True
-        now = time.monotonic()
-        if stale_port is None:
-            # A user setting the device up always gets a sweep.
-            _SWEEP_FAILURES.pop(host, None)
-        if not _sweep_allowed(host, now) or not _sweep_warranted(host, stale_port, now):
-            break
-        found = _sweep_plaintext_port(host)
+        # every port.
+        sweep = False
+        found = sweep_for_moved_port(host, None)
         if found is None:
-            _record_sweep_failure(host, time.monotonic(), "found no plaintext port")
             break
-        if stale_port is not None and _SWEPT_FOR_STALE_PORT.get(host) == stale_port:
-            # The last sweep already answered for this stored port, and the
-            # device still is not reachable on what it found: the secure side
-            # does not serve. Back off as for a failed sweep.
-            _record_sweep_failure(
-                host, time.monotonic(), f"found {found} again, but the device did not connect"
-            )
-        else:
-            _SWEEP_FAILURES.pop(host, None)
-        _SWEPT_FOR_STALE_PORT[host] = stale_port
-        _HOST_UP_SINCE.pop(host, None)
-        _SWEPT_PLAINTEXT_PORTS[host] = found
         candidates = [found]
     _LOGGER.debug("Plaintext CoAP on %s: answered on %s, advertised %s", host, answered, ports)
     return tuple(ports), answered
+
+
+def sweep_for_moved_port(
+    host: str, stale_port: int | None, cancel: threading.Event | None = None
+) -> int | None:
+    """Sweep `host` for its plaintext CoAP port, if a sweep is warranted.
+
+    `stale_port` is the stored secure port of a reconnect, None for setup (see
+    `_sweep_warranted`). A find is remembered for `_discover_advertised_ports`.
+    Blocking for up to SWEEP_TIMEOUT_S; `cancel` ends it early without
+    counting as a failed sweep.
+    """
+    now = time.monotonic()
+    if stale_port is None:
+        # A user setting the device up always gets a sweep.
+        _SWEEP_FAILURES.pop(host, None)
+    if not _sweep_allowed(host, now) or not _sweep_warranted(host, stale_port, now):
+        return None
+    found = _sweep_plaintext_port(host, cancel)
+    if cancel is not None and cancel.is_set():
+        return None
+    if found is None:
+        _record_sweep_failure(host, time.monotonic(), "found no plaintext port")
+        return None
+    if stale_port is not None and _SWEPT_FOR_STALE_PORT.get(host) == stale_port:
+        # The last sweep already answered for this stored port, and the
+        # device still is not reachable on what it found: the secure side
+        # does not serve. Back off as for a failed sweep.
+        _record_sweep_failure(
+            host, time.monotonic(), f"found {found} again, but the device did not connect"
+        )
+    else:
+        _SWEEP_FAILURES.pop(host, None)
+    _SWEPT_FOR_STALE_PORT[host] = stale_port
+    _HOST_UP_SINCE.pop(host, None)
+    _SWEPT_PLAINTEXT_PORTS[host] = found
+    return found
 
 
 def _sweep_warranted(host: str, stale_port: int | None, now: float) -> bool:
@@ -719,7 +742,7 @@ def _is_reply(data: bytes, source: tuple, host: str, token: bytes) -> bool:
     return source[0] == host and len(data) >= 12 and data[4:12] == token
 
 
-def _sweep_plaintext_port(host: str) -> int | None:
+def _sweep_plaintext_port(host: str, cancel: threading.Event | None = None) -> int | None:
     """The UDP port at `host` that answers a CoAP request, or None.
 
     Some boards (the HW-Q990B soundbar) bind their plaintext CoAP socket to a
@@ -727,8 +750,8 @@ def _sweep_plaintext_port(host: str) -> int | None:
     answers a datagram carrying our token, so a reply is proof; silence is not.
     The kernel's ephemeral range goes first, rate-limited to
     SWEEP_DATAGRAMS_PER_SECOND so neither the soundbar nor any UDP conntrack on
-    the way is flooded. Gives up after SWEEP_TIMEOUT_S; the caller backs off
-    a failed sweep.
+    the way is flooded. Gives up after SWEEP_TIMEOUT_S, or when `cancel` is
+    set; the caller backs off a failed sweep.
     """
     now = time.monotonic()
     token = os.urandom(8)
@@ -752,6 +775,8 @@ def _sweep_plaintext_port(host: str) -> int | None:
                 if _is_reply(data, source, host, token):
                     found = source[1]
             if found is not None or time.monotonic() > deadline:
+                break
+            if cancel is not None and cancel.is_set():
                 break
             delay = next_send - time.monotonic()
             if delay > 0:
@@ -782,6 +807,7 @@ def moved_secure_port(
     *,
     probe_scan: bool = False,
     include_current: bool = False,
+    on_silent: Callable[[], None] | None = None,
 ) -> int | None:
     """A different secure port the device now answers on, if there is one.
 
@@ -797,8 +823,14 @@ def moved_secure_port(
     When 5683 is answered by a non-appliance stack (#540), its ports are
     not the device's: the responder whose `di` is the entry's `device_id`
     is found over multicast instead.
+
+    `on_silent` is called when nothing answered in plaintext at all, so the
+    caller can sweep for a kernel-assigned plaintext port off this thread
+    (`sweep_for_moved_port`).
     """
-    advertised, plaintext_port = _discover_advertised_ports(host, stale_port=current)
+    advertised, plaintext_port = _discover_advertised_ports(host)
+    if on_silent is not None and not advertised and plaintext_port is None:
+        on_silent()
     if device_id and plaintext_port is not None:
         identity = _read_plaintext_identity(host, plaintext_port)
         if identity is not None and declares_no_appliance(identity.device_types):
