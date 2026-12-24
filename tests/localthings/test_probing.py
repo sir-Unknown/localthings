@@ -1005,7 +1005,6 @@ def _silent_conventional_ports(monkeypatch, sweeps: list) -> None:
     monkeypatch.setattr(probing, "_SWEPT_PLAINTEXT_PORTS", {})
     monkeypatch.setattr(probing, "_SWEEP_FAILURES", {})
     monkeypatch.setattr(probing, "_HOST_UP_SINCE", {})
-    monkeypatch.setattr(probing, "_STACK_UP_SINCE", {})
 
     def _sweep(host):
         sweeps.append(host)
@@ -1099,7 +1098,6 @@ def _device_after_power_cycle(monkeypatch, stack_bound: list) -> None:
     from custom_components.localthings import probing
 
     monkeypatch.setattr(probing, "_HOST_UP_SINCE", {})
-    monkeypatch.setattr(probing, "_STACK_UP_SINCE", {})
     monkeypatch.setattr(
         probing,
         "_udp_port_refused",
@@ -1107,7 +1105,7 @@ def _device_after_power_cycle(monkeypatch, stack_bound: list) -> None:
     )
 
 
-def test_reconnect_sweep_waits_for_the_ocf_stack_and_then_a_grace(monkeypatch) -> None:
+def test_reconnect_sweep_waits_for_the_ocf_stack(monkeypatch) -> None:
     from custom_components.localthings import probing
 
     stack_bound = [False]
@@ -1115,11 +1113,9 @@ def test_reconnect_sweep_waits_for_the_ocf_stack_and_then_a_grace(monkeypatch) -
     # Network up, stack not yet: no sweep, however often asked.
     assert not probing._sweep_warranted("10.0.0.1", 40294, 0.0)
     assert not probing._sweep_warranted("10.0.0.1", 40294, 60.0)
-    # 5683 bound at t=90: the grace runs from there.
+    # 5683 bound: sweep at once.
     stack_bound[0] = True
-    assert not probing._sweep_warranted("10.0.0.1", 40294, 90.0)
-    assert not probing._sweep_warranted("10.0.0.1", 40294, 119.0)
-    assert probing._sweep_warranted("10.0.0.1", 40294, 120.0)
+    assert probing._sweep_warranted("10.0.0.1", 40294, 90.0)
 
 
 def test_reconnect_sweep_falls_back_to_a_fixed_wait_without_a_stack_port(monkeypatch) -> None:
@@ -1131,16 +1127,16 @@ def test_reconnect_sweep_falls_back_to_a_fixed_wait_without_a_stack_port(monkeyp
     assert probing._sweep_warranted("10.0.0.1", 40294, 300.0)
 
 
-def test_a_device_going_silent_again_restarts_the_wait(monkeypatch) -> None:
+def test_a_device_going_silent_again_restarts_the_fallback_wait(monkeypatch) -> None:
     from custom_components.localthings import probing
 
-    stack_bound = [True]
-    _device_after_power_cycle(monkeypatch, stack_bound)
+    _device_after_power_cycle(monkeypatch, [False])
     assert not probing._sweep_warranted("10.0.0.1", 40294, 0.0)
     # Switched off again: the stored port goes silent.
     monkeypatch.setattr(probing, "_udp_port_refused", lambda host, port: False)
-    assert not probing._sweep_warranted("10.0.0.1", 40294, 20.0)
-    # Back up: the grace counts from the new sighting, not the old one.
-    monkeypatch.setattr(probing, "_udp_port_refused", lambda host, port: port == 40294)
-    assert not probing._sweep_warranted("10.0.0.1", 40294, 40.0)
-    assert probing._sweep_warranted("10.0.0.1", 40294, 70.0)
+    assert not probing._sweep_warranted("10.0.0.1", 40294, 200.0)
+    # Back up, stack still down: the wait counts from the new sighting.
+    monkeypatch.setattr(probing, "_udp_port_refused", lambda host, port: port in (40294, 5683))
+    assert not probing._sweep_warranted("10.0.0.1", 40294, 300.0)
+    assert not probing._sweep_warranted("10.0.0.1", 40294, 599.0)
+    assert probing._sweep_warranted("10.0.0.1", 40294, 600.0)
