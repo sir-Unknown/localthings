@@ -21,9 +21,8 @@ import hashlib
 import re
 from collections.abc import Callable, Coroutine
 from pathlib import Path, PurePosixPath
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
-import voluptuous as vol
 from homeassistant.auth.permissions.const import POLICY_CONTROL
 from homeassistant.const import UnitOfTemperature
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
@@ -53,6 +52,13 @@ from .registry.capabilities import tv as tv_caps
 from .registry.capabilities.tv import SEARCH_SITES
 from .registry.encode import json_safe
 from .registry.subdevices import MAIN, Subdevice
+
+# Newer cores type their schemas as probatio and serve it under the
+# voluptuous name; older cores have only voluptuous.
+if TYPE_CHECKING:
+    import probatio as vol
+else:
+    import voluptuous as vol
 
 ATTR_HREF = "href"
 ATTR_PAYLOAD = "payload"
@@ -210,6 +216,16 @@ async def _async_write_resource(hass: HomeAssistant, call: ServiceCall) -> Servi
     # (issue #177), whose raw-write primitive has no notion of subdevices --
     # identity transform for MAIN. Normalized first, or a trailing slash
     # slips past to_actual onto the master (see coordinator.normalize_href).
+    # The write primitive takes no query, so a '?if=' would be sent as part
+    # of the last path segment and its readback cached under that string,
+    # a phantom resource (#955).
+    for w in writes_in:
+        if "?" in w[ATTR_HREF]:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="write_href_query",
+                translation_placeholders={"href": w[ATTR_HREF]},
+            )
     canonicals = [normalize_href(w[ATTR_HREF]) for w in writes_in]
     raw_writes = [
         {
@@ -464,9 +480,8 @@ def _admin_only(
 ) -> Callable[[ServiceCall], Coroutine[Any, Any, ServiceResponse]]:
     """Refuse a non-admin user, as HA's async_register_admin_service does.
 
-    Not that helper itself: it only takes supports_response from HA 2025.6,
-    and hacs.json still allows 2025.1. A call with no user, such as the
-    options-flow debug panel's, passes.
+    Not that helper itself: it lets an inactive admin through. A call with
+    no user, such as the options-flow debug panel's, passes.
     """
 
     async def _checked(call: ServiceCall) -> ServiceResponse:
@@ -474,7 +489,7 @@ def _admin_only(
             user = await hass.auth.async_get_user(call.context.user_id)
             if user is None:
                 raise UnknownUser(context=call.context)
-            if not user.is_admin:
+            if not user.is_active or not user.is_admin:
                 raise Unauthorized(context=call.context)
         return await handler(call)
 

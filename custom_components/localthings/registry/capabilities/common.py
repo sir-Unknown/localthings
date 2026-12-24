@@ -51,9 +51,12 @@ def clamp_power(v):
     return 0.0 if (n is not None and n < 0) else n
 
 
+# Three decimals keep every Wh the appliance reports. A Derivative helper on
+# this sensor is the only power reading for an AC without instantaneousPower
+# (#607), and two decimals quantized it to 10 Wh.
 def wh_to_kwh(v):
     n = _num(v)
-    return round(n / 1000.0, 2) if n is not None else None
+    return round(n / 1000.0, 3) if n is not None else None
 
 
 def lifetime_wh_to_kwh(v):
@@ -63,7 +66,7 @@ def lifetime_wh_to_kwh(v):
     a meter reset, counting the whole lifetime total again on recovery. A
     negative reading is the same: issue #569's meterless RAC reports "-1"."""
     n = _num(v)
-    return round(n / 1000.0, 2) if n is not None and n > 0 else None
+    return round(n / 1000.0, 3) if n is not None and n > 0 else None
 
 
 def parse_iso_utc(raw):
@@ -163,8 +166,17 @@ def hex_pairs(codes):
     return [codes[i : i + 2] for i in range(0, len(codes) - 1, 2)]
 
 
-def option_value(options, prefix):
-    """Find `<prefix>_<value>` in an options[] array and return <value>.
+# A TP2X_WM_COM_19K dryer reports the damp alert's setting and its status
+# under one prefix (MixedLoadBell_Disable beside MixedLoadBell_Nothing), where
+# other dryers give the status a MixedLoadBellNoti_ prefix of its own. Reads
+# and merges keep the setting (these values) apart from the status.
+ENABLE_DISABLE = frozenset({"Enable", "Disable"})
+_SHARED_PREFIX_SETTINGS = {"MixedLoadBell": ENABLE_DISABLE}
+
+
+def option_value(options, prefix, values=None):
+    """Find `<prefix>_<value>` in an options[] array and return <value>,
+    the first one among `values` when given.
 
     Lives here rather than in laundry.py, which is where it grew, because
     cloudcourse.py needs it too and laundry.py imports *that* -- so the
@@ -176,8 +188,18 @@ def option_value(options, prefix):
     """
     for o in options or []:
         if isinstance(o, str) and o.startswith(prefix + "_"):
-            return o.split("_", 1)[1]
+            value = o.split("_", 1)[1]
+            if values is None or value in values:
+                return value
     return None
+
+
+def _option_slot(token):
+    """What a token replaces when merged: its prefix, or for a shared prefix
+    (_SHARED_PREFIX_SETTINGS) its setting or its status."""
+    prefix, value = token.rsplit("_", 1)
+    settings = _SHARED_PREFIX_SETTINGS.get(prefix)
+    return prefix if settings is None else (prefix, value in settings)
 
 
 def merge_options_field(cached, new_tokens):
@@ -199,10 +221,10 @@ def merge_options_field(cached, new_tokens):
     for token in new_tokens or ():
         if not isinstance(token, str) or "_" not in token:
             continue
-        prefix = token.rsplit("_", 1)[0]
+        slot = _option_slot(token)
         replaced = False
         for i, o in enumerate(merged):
-            if isinstance(o, str) and "_" in o and o.rsplit("_", 1)[0] == prefix:
+            if isinstance(o, str) and "_" in o and _option_slot(o) == slot:
                 merged[i] = token
                 replaced = True
         if not replaced:
@@ -245,18 +267,36 @@ _POWER_ON_OFF_FIELD = "x.com.samsung.da.isModelSettingPowerOnOff"
 _WITHOUT_SC_FIELD = "x.com.samsung.da.isModelSettingWithoutSC"
 
 
+# Boards whose setinfo leaving the power flag out means no. Only one is
+# confirmed: a TP2X_WM_COM_19K dryer reporting no flag answered a /power/0
+# write with 4.00.
+_BOARDS_WITHOUT_POWER_FLAG_READ_ONLY = ("TP2X_WM_COM_19K",)
+
+
+def _board_named(resources: dict, boards: tuple[str, ...]) -> bool:
+    """Whether /information/vs/0's modelNum or description names one of boards."""
+    info = resources.get("/information/vs/0") or {}
+    return any(
+        board in str(info.get(field, "")).upper()
+        for board in boards
+        for field in ("x.com.samsung.da.modelNum", "x.com.samsung.da.description")
+    )
+
+
 def model_allows_power_on_off(resources: dict) -> bool:
-    """True unless firmware explicitly declares remote power on/off
-    unsupported. isModelSettingPowerOnOff is "false" on many laundry
-    boards: /power/0 and /power/vs/0 still report state, but CoAP writes
-    are ignored. Absent setinfo (non-laundry families) keeps the writable
-    switch."""
+    """True unless firmware declares remote power on/off unsupported.
+    isModelSettingPowerOnOff is "false" on many laundry boards: /power/0 and
+    /power/vs/0 still report state, but CoAP writes are ignored. Absent
+    setinfo (non-laundry families), or one not fetched yet, keeps the
+    writable switch unless the resource's own `if` declares it sensor-only
+    (see _power_resource_writable); so does a setinfo without the flag,
+    except on the boards in _BOARDS_WITHOUT_POWER_FLAG_READ_ONLY."""
     setinfo = resources.get(_SETINFO_HREF)
-    if setinfo is None:
+    if setinfo is None or is_stub_rep(setinfo):
         return True
     flag = setinfo.get(_POWER_ON_OFF_FIELD)
     if flag is None:
-        return True
+        return not _board_named(resources, _BOARDS_WITHOUT_POWER_FLAG_READ_ONLY)
     return str(flag).lower() != "false"
 
 
@@ -270,12 +310,26 @@ def model_setting_without_sc(resources: dict) -> bool:
     return str(setinfo.get(_WITHOUT_SC_FIELD, "")).lower() == "true"
 
 
-def _power_switch_exists(rep, resources):
+_WRITABLE_POWER_INTERFACES = frozenset({"oic.if.a", "oic.if.rw"})
+
+
+def _power_resource_writable(rep, resources):
+    """Whether a power resource is writable.
+
+    Oven/range/microwave boards declare /power/vs/0 as baseline+s and answer
+    writes with 4.05, so an explicit interface list without an actuator or
+    read-write interface is read-only. Reps without `if` keep the existing
+    model-flag gate, including laundry's isModelSettingPowerOnOff.
+    """
+    interfaces = rep.get("if") if isinstance(rep, dict) else None
+    if isinstance(interfaces, list) and interfaces:
+        writable = any(isinstance(i, str) and i in _WRITABLE_POWER_INTERFACES for i in interfaces)
+        return writable and model_allows_power_on_off(resources)
     return model_allows_power_on_off(resources)
 
 
 def _power_sensor_exists(rep, resources):
-    return not model_allows_power_on_off(resources)
+    return not _power_resource_writable(rep, resources)
 
 
 def diagnosis_status(value):
@@ -337,21 +391,21 @@ def has_sensor_type(type_):
 # resource (/power/vs/0, x.com.samsung.da.power), since Samsung advertises
 # both while its firmware migrates onto the OCF standard model. Prefer the
 # OCF-standard href when present; the '-vs' href binds only when it's
-# absent, via match_fn. Older firmware has only the '-vs' resource. See
-# the adding-device-support skill's "OCF-standard vs vendor" section.
+# absent, via match_fn. Older firmware has only the '-vs' resource.
 # Every device registry lists both caps of each pair.
 
 POWER_GENERIC = Capability(
     href="/power/0",
     poll_tier="warm",
     entities=(
-        # Writable when firmware allows remote power; otherwise a read-only
-        # binary_sensor with the same key keeps HA state without a dead switch.
+        # Writable when the resource interface and firmware allow remote power;
+        # otherwise a read-only binary_sensor with the same key keeps HA state
+        # without a dead switch.
         SwitchDesc(
             key="power_switch",
             field="value",
             value_fn=lambda v: bool(v),
-            exists_fn=_power_switch_exists,
+            exists_fn=_power_resource_writable,
             write_fn=lambda p, rep, href=None: (["power", "0"], {"value": p == "On"}),
         ),
         BinarySensorDesc(
@@ -372,11 +426,13 @@ POWER_VS_FALLBACK = Capability(
     match_fn=lambda rep, resources: "/power/0" not in resources,
     poll_tier="warm",
     entities=(
+        # Sensor-only interfaces (ovens/ranges declare baseline+s) make this
+        # read-only; the model flag still covers laundry and old captures.
         SwitchDesc(
             key="power_switch",
             field="x.com.samsung.da.power",
             value_fn=lambda v: v == "On",
-            exists_fn=_power_switch_exists,
+            exists_fn=_power_resource_writable,
             write_fn=lambda p, rep, href=None: (
                 ["power", "vs", "0"],
                 {"x.com.samsung.da.power": "On" if p == "On" else "Off"},
@@ -508,6 +564,9 @@ ALARMS = Capability(
             key="alarm_code",
             icon="mdi:alert",
             entity_category="diagnostic",
+            # Codes are open-ended; only "none" is translated, the rest render raw.
+            device_class="enum",
+            options=("none",),
             # No field gate: a clear TP1X_REF_21K EU board answers with OCF
             # metadata and no items, which the gate dropped. `{}` is the clear
             # shape for most boards (observe.py, #348), so it reads "none".
@@ -855,8 +914,7 @@ SELF_CHECK = Capability(
 # call the same way ignored.IGNORED is. discover() only binds a capability
 # whose href is actually present in a given device's dump, so listing one
 # here for a family that doesn't expose the href is a no-op, not a phantom
-# entity -- see the adding-device-support skill's coverage-discipline
-# section.
+# entity.
 #
 # UNIVERSAL holds every capability with no known family that both has the
 # href and needs to model it some other way.

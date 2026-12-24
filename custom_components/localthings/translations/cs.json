@@ -1,6 +1,21 @@
 {
   "entity": {
     "binary_sensor": {
+      "compressor": {
+        "name": "Kompresor běží"
+      },
+      "water_pump": {
+        "name": "Vodní čerpadlo běží"
+      },
+      "backup_heater": {
+        "name": "Záložní ohřívač běží"
+      },
+      "dhw_flow": {
+        "name": "Průtok teplé užitkové vody"
+      },
+      "zone1_flow": {
+        "name": "Průtok vody v zóně 1"
+      },
       "auto_clean_running": {
         "name": "Automatické čištění probíhá"
       },
@@ -131,7 +146,7 @@
         "name": "Předpírka zvolena"
       },
       "delay_wash_set": {
-        "name": "Odložený start nastaven"
+        "name": "Odložené dokončení nastaveno"
       },
       "stick_ble_connected": {
         "name": "Tyč připojena přes BLE"
@@ -234,6 +249,9 @@
       "diagnosis_start": {
         "name": "Spustit diagnostiku"
       },
+      "auto_clean_start": {
+        "name": "Spustit samočištění"
+      },
       "auto_clean_stop": {
         "name": "Zastavit samočištění"
       },
@@ -254,6 +272,9 @@
       },
       "filter_reset": {
         "name": "Resetovat vodní filtr"
+      },
+      "freeze_wash_start": {
+        "name": "Spustit Freeze Wash"
       },
       "filter_time_reset": {
         "name": "Vynulovat počítadlo filtru"
@@ -341,6 +362,9 @@
             }
           }
         }
+      },
+      "hood_fan": {
+        "name": "Ventilátor odsavače"
       }
     },
     "light": {
@@ -355,6 +379,9 @@
       },
       "drum_light": {
         "name": "Osvětlení bubnu"
+      },
+      "hood_light": {
+        "name": "Světlo odsavače"
       }
     },
     "number": {
@@ -363,6 +390,9 @@
       },
       "delay_start_hours": {
         "name": "Odložený start"
+      },
+      "delay_end_hours": {
+        "name": "Odložené dokončení"
       },
       "dispense_capacity": {
         "name": "Dávkované množství"
@@ -417,6 +447,9 @@
       },
       "channel_level_center": {
         "name": "Úroveň středu"
+      },
+      "channel_level_front": {
+        "name": "Úroveň předních"
       },
       "channel_level_front_top": {
         "name": "Úroveň předních horních"
@@ -574,12 +607,12 @@
           "03": "Vysoké"
         }
       },
-      "detergent_water_hardness": {
-        "name": "Tvrdost vody pro prací prostředek",
+      "detergent_concentration": {
+        "name": "Koncentrace pracího prostředku",
         "state": {
-          "01": "Měkká",
-          "02": "Střední",
-          "03": "Tvrdá"
+          "01": "1x",
+          "02": "2x",
+          "03": "3x"
         }
       },
       "dishwasher_cycle": {
@@ -604,7 +637,9 @@
           "85": "Jemné",
           "0c": "Express",
           "0d": "Samočištění",
-          "87": "Pouze máchání"
+          "87": "Pouze máchání",
+          "01": "Předmytí",
+          "13": "Nádobí na pití"
         }
       },
       "dishwasher_cycle_dw8700b": {
@@ -631,6 +666,26 @@
           "0d": "Samočištění",
           "87": "Pouze máchání",
           "01": "Předmytí"
+        }
+      },
+      "dishwasher_cycle_dw8000f": {
+        "name": "Cyklus",
+        "state": {
+          "83": "Normální",
+          "0e": "AI mytí",
+          "07": "Samočištění",
+          "06": "Kojenecká láhev",
+          "0a": "Namáčení v páře",
+          "0b": "Máchání a sušení",
+          "03": "Pouze sušení",
+          "8e": "Plast",
+          "80": "Jemné",
+          "04": "Express horní koš",
+          "14": "Rychlé",
+          "05": "Studené máchání",
+          "a7": "Intenzivní",
+          "13": "Nádobí na pití",
+          "0f": "Noční"
         }
       },
       "dispense_type": {
@@ -680,7 +735,19 @@
           "b0": "Doplňky",
           "92": "Provětrání",
           "b4": "Outdoor péče",
-          "95": "Časové sušení"
+          "95": "Časové sušení",
+          "f1": "Bavlna",
+          "2c": "Syntetika",
+          "23": "Jemné prádlo",
+          "ce": "Ložní prádlo",
+          "56": "Ručníky",
+          "24": "Časové sušení",
+          "25": "Rychlé sušení",
+          "ec": "Košile",
+          "0b": "Osvěžení vzduchem",
+          "0d": "Péče o lůžkoviny vzduchem",
+          "0c": "Hygiena vzduchem",
+          "87": "Sušení na roštu"
         }
       },
       "dryer_cycle_table_03": {
@@ -817,6 +884,18 @@
           "cv_ttype_kimchi_cold": "Kimči, silné"
         }
       },
+      "rinse_aid_dose": {
+        "name": "Dávka leštidla",
+        "state": {
+          "0": "Vypnuto",
+          "1": "Velmi nízká",
+          "2": "Nízká",
+          "3": "Středně nízká",
+          "4": "Střední",
+          "5": "Vysoká",
+          "6": "Velmi vysoká"
+        }
+      },
       "heated_dry": {
         "name": "Chytré sušení",
         "state": {
@@ -850,6 +929,13 @@
         "state": {
           "low": "Nízký",
           "high": "Vysoký"
+        }
+      },
+      "range_temperature_unit": {
+        "name": "Jednotka teploty",
+        "state": {
+          "celsius": "°C",
+          "fahrenheit": "°F"
         }
       },
       "cooking_mode": {
@@ -1071,7 +1157,14 @@
           "medium": "Střední",
           "high": "Vysoká",
           "extra_low": "Extra nízké",
-          "extra_high": "Extra vysoké"
+          "extra_high": "Extra vysoké",
+          "400": "400 ot/min",
+          "600": "600 ot/min",
+          "800": "800 ot/min",
+          "1000": "1000 ot/min",
+          "1200": "1200 ot/min",
+          "1400": "1400 ot/min",
+          "1600": "1600 ot/min"
         }
       },
       "wash_temperature": {
@@ -1083,7 +1176,16 @@
           "warm": "Teplá",
           "hot": "Horká",
           "extra_hot": "Extra horká",
-          "tap_cold": "Studená z kohoutku"
+          "tap_cold": "Studená z kohoutku",
+          "20": "20 °C",
+          "30": "30 °C",
+          "40": "40 °C",
+          "60": "60 °C",
+          "70": "70 °C",
+          "75": "75 °C",
+          "80": "80 °C",
+          "90": "90 °C",
+          "95": "95 °C"
         }
       },
       "washer_cycle_table_00": {
@@ -1170,7 +1272,14 @@
           "dc": "15min rychlé praní",
           "e3": "Denní praní",
           "e4": "Antialergenní",
-          "e7": "Rychlé praní+sušení"
+          "e7": "Rychlé praní+sušení",
+          "be": "Bavlna",
+          "bf": "Vlna",
+          "c2": "Dětské potřeby",
+          "e5": "Ručníky",
+          "c3": "Outdoor",
+          "c1": "Power Bubble",
+          "3c": "Úspora energie"
         }
       },
       "washer_cycle_table_02": {
@@ -1290,7 +1399,11 @@
           "ad": "AI OptiWash+sušení",
           "59": "Nežehlivé prádlo",
           "a8": "Časové sušení",
-          "aa": "Provětrání"
+          "aa": "Provětrání",
+          "92": "Džíny",
+          "91": "Úspora energie",
+          "4f": "Eco čištění bubnu",
+          "4d": "Intenzivní čištění bubnu"
         }
       },
       "washer_dry_level": {
@@ -1430,6 +1543,14 @@
           "windfree": "Wind-Free",
           "aidirect": "AI přímé",
           "aiindirect": "AI nepřímé"
+        }
+      },
+      "motion_detect_wind": {
+        "name": "Režim vzduchu při detekci pohybu",
+        "state": {
+          "off": "Vypnuto",
+          "direct": "Přímý",
+          "indirect": "Nepřímý"
         }
       },
       "wash_zone": {
@@ -1573,9 +1694,104 @@
       },
       "horizontal_angle": {
         "name": "Vodorovný úhel lamel"
+      },
+      "erv_mode": {
+        "name": "Režim",
+        "state": {
+          "auto": "Automaticky",
+          "heatex": "Výměna tepla",
+          "bypass": "Bypass",
+          "sleep": "Spánek"
+        }
+      },
+      "erv_fan_speed": {
+        "name": "Otáčky ventilátoru"
+      },
+      "dryer_cycle_table_03_dv8000ck": {
+        "name": "Cyklus",
+        "state": {
+          "01": "Normální",
+          "06": "Časové sušení",
+          "16": "Bavlna",
+          "17": "Super Speed",
+          "18": "Syntetika",
+          "19": "Jemné prádlo",
+          "20": "Žehlení",
+          "21": "Hygienické sušení",
+          "22": "Tiché sušení",
+          "23": "Rychlé sušení 35",
+          "24": "Studený vzduch",
+          "25": "Teplý vzduch",
+          "27": "Časové sušení",
+          "29": "AI sušení",
+          "1a": "Vlna",
+          "1b": "Ložní prádlo",
+          "1c": "Košile",
+          "43": "Košile",
+          "1d": "Ručníky",
+          "1e": "Outdoor",
+          "1f": "Smíšená náplň",
+          "2b": "Sušení bubnu",
+          "4c": "Osvěžení vzduchem",
+          "51": "Eko bavlna",
+          "53": "AI sušení+",
+          "4e": "Automatické sušení",
+          "26": "Provětrání",
+          "2a": "Hygienické sušení+",
+          "02": "AI sušení",
+          "03": "Super Speed",
+          "05": "Ložní prádlo",
+          "07": "Jemné prádlo",
+          "09": "Košile",
+          "0b": "Péče o prošívané bundy",
+          "0c": "Outdoor impregnace",
+          "0e": "Ručníky",
+          "0f": "Vlna",
+          "11": "Studený vzduch",
+          "28": "Vnitřní dezinfekce horkým vzduchem",
+          "37": "Halenky",
+          "38": "Žehlení",
+          "39": "Odvlhčování místnosti",
+          "3a": "Hygienické sušení",
+          "3b": "Ložní prádlo/Odstranění prachu",
+          "3c": "Sportovní oblečení",
+          "3d": "Džíny",
+          "2f": "Intenzivní",
+          "30": "Sportovní oblečení",
+          "32": "Nežehlivé prádlo",
+          "33": "Parní dezinfekce+",
+          "34": "Osvěžení párou",
+          "35": "Proti pomačkání",
+          "36": "Provětrání",
+          "3e": "Malá náplň",
+          "2e": "Eco normální",
+          "42": "Osvěžení",
+          "44": "Rychlé sušení",
+          "47": "Sušení pro domácí mazlíčky",
+          "0d": "Sušení na roštu",
+          "48": "Péče o místnost+"
+        }
       }
     },
     "sensor": {
+      "flow_temperature": {
+        "name": "Teplota výstupní vody"
+      },
+      "return_temperature": {
+        "name": "Teplota vstupní vody"
+      },
+      "flow_rate": {
+        "name": "Průtok vody"
+      },
+      "water_pressure": {
+        "name": "Tlak vody"
+      },
+      "outdoor_operating_mode": {
+        "name": "Provozní režim venkovní jednotky",
+        "state": {
+          "heating": "Vytápění"
+        }
+      },
       "welcome_lighting_sense_level": {
         "name": "Úroveň snímání uvítacího osvětlení",
         "state": {
@@ -1607,7 +1823,10 @@
         "name": "Stav měření kvality vzduchu"
       },
       "alarm_code": {
-        "name": "Kód alarmu"
+        "name": "Kód alarmu",
+        "state": {
+          "none": "Žádný"
+        }
       },
       "auto_ventilation_action": {
         "name": "Akce automatického větrání"
@@ -1634,6 +1853,7 @@
         "name": "Režim připojení",
         "state": {
           "observe": "Push (observe)",
+          "partial": "Částečný push",
           "poll": "Dotazování"
         }
       },
@@ -1772,7 +1992,6 @@
       "quick_wash": {
         "name": "Rychlé praní",
         "state": {
-          "not_used": "Nedostupné",
           "off": "Vypnuto",
           "on": "Zapnuto"
         }
@@ -1854,7 +2073,10 @@
         "name": "{instance_name} – teplota"
       },
       "job_beginning_status": {
-        "name": "Stav zahájení úlohy"
+        "name": "Stav zahájení úlohy",
+        "state": {
+          "none": "Žádný"
+        }
       },
       "last_air_sensing_level": {
         "name": "Poslední úroveň měření vzduchu"
@@ -1954,7 +2176,7 @@
           "finish": "Dokončeno",
           "steaming": "Napařování",
           "airwashing": "Osvěžení vzduchem",
-          "aidrying": "Sušení",
+          "aidrying": "Sušení AI",
           "drying": "Sušení",
           "dryingwithdooropen": "Větrání",
           "cooling": "Chlazení",
@@ -2419,6 +2641,9 @@
       "air_purify": {
         "name": "Čištění vzduchu"
       },
+      "humidifier": {
+        "name": "Zvlhčovač"
+      },
       "auto_clean": {
         "name": "Automatické čištění"
       },
@@ -2692,6 +2917,9 @@
       "auto_power_down": {
         "name": "Automatické vypnutí"
       },
+      "sound_grouping": {
+        "name": "Seskupení zvuku"
+      },
       "auto_update": {
         "name": "Automatická aktualizace"
       },
@@ -2730,6 +2958,12 @@
       },
       "ai_energy_mode": {
         "name": "Režim AI Energy"
+      },
+      "erv_power": {
+        "name": "Větrání"
+      },
+      "front_vent": {
+        "name": "Přední ventilace"
       }
     },
     "time": {
@@ -2816,25 +3050,29 @@
         "title": "Přidat spotřebič Samsung",
         "description": "Zadejte IP adresu vašeho spotřebiče Samsung. LocalThings jej nastaví automaticky pomocí vlastnoručně podepsaného certifikátu – většina spotřebičů nepotřebuje nic dalšího.",
         "data": {
-          "host": "IP adresa"
+          "host": "IP adresa",
+          "use_max_fragment_length": "Použít max_fragment_length"
         },
         "data_description": {
-          "host": "Lokální IP adresa vašeho spotřebiče Samsung (např. 192.168.1.50)."
+          "host": "Lokální IP adresa vašeho spotřebiče Samsung (např. 192.168.1.50).",
+          "use_max_fragment_length": "Pro spotřebiče, které se během nastavení odpojí od Wi-Fi. Nastavení to zkusí samo, když handshake vyprší; zaškrtněte pro použití hned od začátku."
         }
       },
       "user_reuse": {
         "title": "Přidat spotřebič Samsung",
         "description": "Zadejte IP adresu vašeho spotřebiče Samsung. Přihlašovací údaje CA z existujícího spotřebiče LocalThings budou znovu použity.",
         "data": {
-          "host": "IP adresa"
+          "host": "IP adresa",
+          "use_max_fragment_length": "Použít max_fragment_length"
         },
         "data_description": {
-          "host": "Lokální IP adresa vašeho spotřebiče Samsung (např. 192.168.1.50)."
+          "host": "Lokální IP adresa vašeho spotřebiče Samsung (např. 192.168.1.50).",
+          "use_max_fragment_length": "Pro spotřebiče, které se během nastavení odpojí od Wi-Fi. Nastavení to zkusí samo, když handshake vyprší; zaškrtněte pro použití hned od začátku."
         }
       },
       "credential": {
         "title": "Certifikát odmítnut",
-        "description": "{host} odmítl automatický certifikát. Některé spotřebiče místo certifikátu používají předsdílený klíč (PSK). LocalThings tento klíč nedokáže získat sám, proto importujte klíč, který už máte. Nabízí se i certifikát CA AC14K_M, ale zatím nebyl nahlášen žádný spotřebič, který by odmítl automatický certifikát a tento přijal.\n\nSpotřebiče s předsdíleným klíčem se teprve snažíme pochopit a pravděpodobně s nimi narazíte na problémy. Náš plán, dosavadní zjištění a místo pro zpětnou vazbu najdete v [issue #435]({issue_url}).",
+        "description": "{host} odmítl automatický certifikát a jeho nešifrovaná bezpečnostní metadata neříkají, jaké přihlašovací údaje místo něj používá. Některé spotřebiče používají předsdílený klíč (PSK), který LocalThings nedokáže získat sám, proto importujte klíč, který už máte. Jiné ověřují certifikát proti CA AC14K_M od Samsungu.\n\nSpotřebiče s předsdíleným klíčem se teprve snažíme pochopit a pravděpodobně s nimi narazíte na problémy. Stránka [Získání přihlašovacích údajů]({guide_url}) popisuje, co majitelé zatím vyzkoušeli, aby klíč získali, jaká to nese rizika a jak klíč před importem ověřit.",
         "menu_options": {
           "psk_owner": "Importovat předsdílený klíč vlastníka",
           "psk_peer": "Importovat předsdílený klíč peeru",
@@ -2843,7 +3081,7 @@
       },
       "credential_psk": {
         "title": "Tento spotřebič pravděpodobně používá předsdílený klíč",
-        "description": "{host} odmítl automatický certifikát a jeho nešifrovaná bezpečnostní metadata uvádějí, že se místo toho ověřuje předsdíleným klíčem (PSK). LocalThings tento klíč nedokáže získat sám, proto importujte klíč, který už máte. Nabízí se i certifikát CA AC14K_M, ale zatím nebyl nahlášen žádný spotřebič, který by odmítl automatický certifikát a tento přijal.\n\nSpotřebiče s předsdíleným klíčem se teprve snažíme pochopit a pravděpodobně s nimi narazíte na problémy. Náš plán, dosavadní zjištění a místo pro zpětnou vazbu najdete v [issue #435]({issue_url}).",
+        "description": "{host} odmítl automatický certifikát a jeho nešifrovaná bezpečnostní metadata uvádějí, že se místo toho ověřuje předsdíleným klíčem (PSK). LocalThings tento klíč nedokáže získat sám, proto importujte klíč, který už máte.\n\nSpotřebiče s předsdíleným klíčem se teprve snažíme pochopit a pravděpodobně s nimi narazíte na problémy. Stránka [Získání přihlašovacích údajů]({guide_url}) popisuje, co majitelé zatím vyzkoušeli, aby klíč získali, jaká to nese rizika a jak klíč před importem ověřit.",
         "menu_options": {
           "psk_owner": "Importovat předsdílený klíč vlastníka",
           "psk_peer": "Importovat předsdílený klíč peeru",
@@ -2852,7 +3090,7 @@
       },
       "credential_timeout": {
         "title": "Spotřebič přestal odpovídat",
-        "description": "{host} odpověděl na portu svého místního API, ale během výměny certifikátu přestal reagovat, a to i po opakovaném pokusu. Některé spotřebiče se tak chovají, když místo certifikátu používají předsdílený klíč (PSK). Jiné ještě drží staré spojení, které uvolní restart spotřebiče. Pokud jste ho právě restartovali, zkuste to znovu. Jinak importujte předsdílený klíč, který už máte: LocalThings ho nedokáže získat sám. Nabízí se i certifikát CA AC14K_M, ale zatím nebyl nahlášen žádný spotřebič, který by ignoroval automatický certifikát a tento přijal.\n\nSpotřebiče s předsdíleným klíčem se teprve snažíme pochopit a pravděpodobně s nimi narazíte na problémy. Náš plán, dosavadní zjištění a místo pro zpětnou vazbu najdete v [issue #435]({issue_url}).",
+        "description": "{host} odpověděl na portu svého lokálního API, ale během handshaku certifikátu přestal reagovat, a to i po opakovaném pokusu. Některé spotřebiče to dělají, když potřebují jiné přihlašovací údaje než automatický certifikát. Jiné ještě drží staré spojení, které uvolní restart spotřebiče. Pokud jste ho právě restartovali, zkuste to znovu. Jinak zvolte přihlašovací údaje. LocalThings nedokáže předsdílený klíč získat sám, proto ho importujte, jen pokud ho už máte.\n\nSpotřebiče s předsdíleným klíčem se teprve snažíme pochopit a pravděpodobně s nimi narazíte na problémy. Stránka [Získání přihlašovacích údajů]({guide_url}) popisuje, co majitelé zatím vyzkoušeli, aby klíč získali, jaká to nese rizika a jak klíč před importem ověřit.",
         "menu_options": {
           "retry_probe": "Zkusit znovu",
           "psk_owner": "Importovat předsdílený klíč vlastníka",
@@ -2862,7 +3100,7 @@
       },
       "ca_rejected": {
         "title": "Certifikát stále odmítnut",
-        "description": "{host} odmítl i certifikát podepsaný touto CA. To odpovídá všem dosavadním hlášením: žádný spotřebič, který odmítl automatický certifikát, nepřijal CA AC14K_M. Možná používá předsdílený klíč. Přesný alert je v logu Home Assistant.\n\nSpotřebiče s předsdíleným klíčem se teprve snažíme pochopit a pravděpodobně s nimi narazíte na problémy. Náš plán, dosavadní zjištění a místo pro zpětnou vazbu najdete v [issue #435]({issue_url}).",
+        "description": "{host} odmítl i certifikát podepsaný touto CA. Zkontrolujte, že jste vložili CA AC14K_M a odpovídající klíč, nebo místo toho importujte předsdílený klíč: spotřebič ho možná používá. Přesný alert je v logu Home Assistant.\n\nSpotřebiče s předsdíleným klíčem se teprve snažíme pochopit a pravděpodobně s nimi narazíte na problémy. Stránka [Získání přihlašovacích údajů]({guide_url}) popisuje, co majitelé zatím vyzkoušeli, aby klíč získali, jaká to nese rizika a jak klíč před importem ověřit.",
         "menu_options": {
           "psk_owner": "Importovat předsdílený klíč vlastníka",
           "psk_peer": "Importovat předsdílený klíč peeru",
@@ -2871,7 +3109,7 @@
       },
       "fallback_ca": {
         "title": "Certifikát CA AC14K_M",
-        "description": "Vložte certifikát CA AC14K_M a soukromý klíč. LocalThings jimi podepíše certifikát zařízení pro {host}.",
+        "description": "Některé spotřebiče ověřují certifikát proti CA AC14K_M od Samsungu a automatický certifikát podepsaný sám sebou odmítají. Vložte certifikát CA AC14K_M a soukromý klíč. LocalThings jimi podepíše certifikát zařízení pro {host}.",
         "data": {
           "ca_cert_pem": "Certifikát CA (PEM)",
           "ca_key_pem": "Privátní klíč CA (PEM)"
@@ -2883,7 +3121,7 @@
       },
       "psk_owner": {
         "title": "Předsdílený klíč vlastníka",
-        "description": "Zadejte předsdílený klíč vlastníka pro {host}. Identita je UUID vlastníka OCF, předvyplněné, pokud ho spotřebič hlásí. Před přidáním LocalThings ověří klíč na spotřebiči a zaznamená, který spotřebič odpověděl.\n\nSpotřebiče s předsdíleným klíčem se teprve snažíme pochopit a pravděpodobně s nimi narazíte na problémy. Náš plán, dosavadní zjištění a místo pro zpětnou vazbu najdete v [issue #435]({issue_url}).",
+        "description": "Zadejte předsdílený klíč vlastníka pro {host}. Identita je UUID vlastníka OCF, předvyplněné, pokud ho spotřebič hlásí. Před přidáním LocalThings ověří klíč na spotřebiči a zaznamená, který spotřebič odpověděl.\n\nSpotřebiče s předsdíleným klíčem se teprve snažíme pochopit a pravděpodobně s nimi narazíte na problémy. Stránka [Získání přihlašovacích údajů]({guide_url}) popisuje, co majitelé zatím vyzkoušeli, aby klíč získali, jaká to nese rizika a jak klíč před importem ověřit.",
         "data": {
           "psk_identity": "Identita (UUID vlastníka)",
           "psk_key": "Klíč"
@@ -2894,7 +3132,7 @@
       },
       "psk_peer": {
         "title": "Předsdílený klíč peeru",
-        "description": "Zadejte párové pověření peeru nainstalované na {host} vedle vlastnictví Samsungu přesně tak, jak ho vypsal nástroj, který ho nainstaloval. Identitu ani klíč nelze ze spotřebiče přečíst. Před přidáním LocalThings ověří klíč na spotřebiči a zaznamená, který spotřebič odpověděl.\n\nSpotřebiče s předsdíleným klíčem se teprve snažíme pochopit a pravděpodobně s nimi narazíte na problémy. Náš plán, dosavadní zjištění a místo pro zpětnou vazbu najdete v [issue #435]({issue_url}).",
+        "description": "Zadejte párové pověření peeru nainstalované na {host} vedle vlastnictví Samsungu přesně tak, jak ho vypsal nástroj, který ho nainstaloval. Identitu ani klíč nelze ze spotřebiče přečíst. Před přidáním LocalThings ověří klíč na spotřebiči a zaznamená, který spotřebič odpověděl.\n\nSpotřebiče s předsdíleným klíčem se teprve snažíme pochopit a pravděpodobně s nimi narazíte na problémy. Stránka [Získání přihlašovacích údajů]({guide_url}) popisuje, co majitelé zatím vyzkoušeli, aby klíč získali, jaká to nese rizika a jak klíč před importem ověřit.",
         "data": {
           "psk_identity": "Identita (UUID peeru)",
           "psk_key": "Klíč"
@@ -2903,14 +3141,24 @@
           "psk_key": "32 nebo 64 šestnáctkových znaků."
         }
       },
+      "tv_service_offline": {
+        "title": "Služba SmartThings televizoru je vypnutá",
+        "description": "Pokud je televizor vypnutý nebo v pohotovostním režimu, zapněte ho a nejprve zvolte „Zkontrolovat znovu beze změny televizoru“.\n\nPřipojení k {host} funguje, ale televizor hlásí, že jeho vlastní služba SmartThings je offline, a s LocalThings nic nesdílí.\n\nTato služba je součástí softwaru televizoru. Propojuje televizor s aplikací SmartThings a odpovídá také LocalThings v místní síti. Dokud je offline, může televizor zobrazovat obraz a normálně fungovat, a přesto ignorovat každý požadavek.\n\nLocalThings může televizoru poslat příkaz k zapnutí této služby. U dvou modelů, u kterých jsme tento problém viděli (televizor Q60C a Smart Monitor M5), to pomohlo do 15 sekund.\n\nNež se rozhodnete, vezměte v úvahu, že se televizor znovu připojí také ke cloudu SmartThings společnosti Samsung a že LocalThings nedokáže službu opět vypnout. Pokud to nechcete, ponechte televizor beze změny a zavřete toto okno.\n\nMůže to trvat několik minut.",
+        "menu_options": {
+          "tv_service_enable": "Zapnout službu a pokračovat",
+          "tv_service_retry": "Zkontrolovat znovu beze změny televizoru"
+        }
+      },
       "reconfigure": {
         "title": "Změnit adresu spotřebiče",
         "description": "Zadejte aktuální IP adresu spotřebiče. Vše ostatní u tohoto zařízení zůstane beze změny — jeho entity, historie i automatizace budou zachovány.",
         "data": {
-          "host": "IP adresa"
+          "host": "IP adresa",
+          "use_max_fragment_length": "Použít max_fragment_length"
         },
         "data_description": {
-          "host": "Lokální IP adresa vašeho spotřebiče Samsung (např. 192.168.1.50)."
+          "host": "Lokální IP adresa vašeho spotřebiče Samsung (např. 192.168.1.50).",
+          "use_max_fragment_length": "Zaškrtnuto: použít vždy. Nezaškrtnuto: nejprve běžný handshake a max_fragment_length jen tehdy, když vyprší."
         }
       },
       "confirm_unknown_type": {
@@ -2919,14 +3167,14 @@
       },
       "legacy_token": {
         "title": "Token zařízení",
-        "description": "Tento spotřebič ({host}) používá starší lokální API Samsungu, které kromě certifikátu potřebuje i token zařízení.\n\nNechte pole prázdné a odešlete formulář, aby token vydal sám spotřebič: bude o něj požádán a pošle jej zpět do Home Assistant na port 8889. Nejprve na spotřebiči zapněte dálkové ovládání (Smart Control) se zavřenými dvířky, jinak se během několika minut odpojí od Wi-Fi a neodpoví. Může to trvat až minutu a půl.\n\nPokud spotřebič na port 8889 do Home Assistant nedosáhne, získejte token jinak a vložte jej sem.",
+        "description": "Tento spotřebič ({host}) používá starší lokální API Samsungu, které kromě certifikátu potřebuje i token zařízení.\n\nNechte pole prázdné a odešlete formulář pro vyžádání tokenu. Zatímco Home Assistant čeká, zapněte podle návodu k vašemu modelu funkci Remote Control, Smart Control nebo Smart Connect. Trvá to až minutu a půl.\n\nUjistěte se, že spotřebič dosáhne na Home Assistant na portu 8889. Pokud ne, získejte token jinak a vložte jej sem.",
         "data": {
           "device_token": "Token zařízení (prázdné = vyžádat si jej)"
         }
       },
       "reauth_confirm": {
         "title": "Token zařízení odmítnut",
-        "description": "{host} už nepřijímá svůj token zařízení. Nechte pole prázdné a odešlete, aby spotřebič vydal nový (dálkové ovládání zapnuté, dvířka zavřená a port 8889 na Home Assistant dosažitelný), nebo vložte token získaný jinak.",
+        "description": "{host} už nepřijímá svůj token zařízení. Nechte pole prázdné a odešlete formulář pro vyžádání nového. Zatímco Home Assistant čeká, zapněte podle návodu k vašemu modelu funkci Remote Control, Smart Control nebo Smart Connect. Ujistěte se, že spotřebič dosáhne na Home Assistant na portu 8889. Pokud ne, získejte token jinak a vložte jej sem.",
         "data": {
           "device_token": "Token zařízení (nechte prázdné a vyžádá se nový)"
         }
@@ -2941,17 +3189,17 @@
       }
     },
     "error": {
-      "no_response": "Z této IP adresy nepřišla žádná odpověď — na žádném portu v rozsahu lokálního API spotřebiče (UDP 49152-49160) se nic neozvalo. Zkontrolujte, že je IP adresa správná, že je spotřebič zapnutý a ve stejné síti jako Home Assistant a že firewall neblokuje UDP provoz k němu.",
-      "ports_closed": "Tato IP adresa je dostupná, ale aktivně odmítla všechny porty v rozsahu lokálního API (UDP 49152-49160) a na discovery kanálu vůbec neodpověděla. Nejspíš nejde o spotřebič Samsung, nebo jde o spotřebič bez zapnutého lokálního API.",
-      "no_dtls_server": "Porty v rozsahu lokálního API jsou na této adrese dostupné, ale nic na nich neodpovědělo na DTLS handshake. Ověřte, že IP adresa patří spotřebiči, a ne jinému zařízení ve vaší síti.",
+      "no_response": "Z této IP adresy nepřišla žádná odpověď — na žádném portu v rozsahu lokálního API spotřebiče (UDP 49152-49160) se nic neozvalo. Zkontrolujte, že je IP adresa správná, že je spotřebič zapnutý a ve stejné síti jako Home Assistant a že firewall neblokuje UDP provoz k němu. [Průvodce řešením potíží]({troubleshooting_url})",
+      "ports_closed": "Tato IP adresa je dostupná, ale aktivně odmítla všechny porty v rozsahu lokálního API (UDP 49152-49160) a na discovery kanálu vůbec neodpověděla. Nejspíš nejde o spotřebič Samsung, nebo jde o spotřebič bez zapnutého lokálního API. Pokud je adresa správná, zkontrolujte typ spotřebiče na [my.smartthings.com/advanced]({smartthings_url}): spotřebič s typem MQTT LocalThings podporovat nemůže, protože se připojuje jen ke cloudu Samsungu. [Průvodce řešením potíží]({troubleshooting_url})",
+      "no_dtls_server": "Porty v rozsahu lokálního API jsou na této adrese dostupné, ale nic na nich neodpovědělo na DTLS handshake. Ověřte, že IP adresa patří spotřebiči, a ne jinému zařízení ve vaší síti. Pokud je adresa správná, zkontrolujte typ spotřebiče na [my.smartthings.com/advanced]({smartthings_url}): spotřebič s typem MQTT LocalThings podporovat nemůže, protože se připojuje jen ke cloudu Samsungu. [Průvodce řešením potíží]({troubleshooting_url})",
       "exec_memory_denied": "Home Assistant nemá povoleno vytvářet spustitelnou paměť, kterou knihovna DTLS potřebuje pro svá zpětná volání, takže handshake nemohl ani začít. Jde o nastavení hostitele Home Assistant, ne o problém spotřebiče. Při instalaci se systemd nastavte v servisní jednotce Home Assistant MemoryDenyWriteExecute=no (nebo řádek odstraňte) a službu restartujte. Totéž může způsobit nastavení deny_execmem v SELinuxu nebo zabezpečená jádra. Přesná chyba je v logu Home Assistant.",
       "appliance_no_dtls": "Na této adrese je spotřebič Samsung — přes nešifrovaný discovery kanál se představil jako {model} a jako svůj zabezpečený port uvedl {port} — ale handshake DTLS na něm nikdy nedokončil. Adresa tedy není problém. Zkontrolujte, zda spotřebič nemá na panelu vypnuté dálkové ovládání nebo podobné nastavení, a přesný důvod selhání najdete v logu Home Assistanta.",
       "non_appliance_stack": "Na této IP adrese něco odpovědělo, ale jen pomocná služba OCF, ne služba samotného spotřebiče. Pokud spotřebič spí nebo je v pohotovostním režimu, probuďte ho a zkuste to znovu. Jinak musí být Home Assistant ve stejné podsíti a VLAN jako spotřebič, a ne v síti Docker bridge.",
       "multiple_appliances": "Na této IP adrese odpovídá více než jeden spotřebič Samsung a LocalThings mezi nimi zatím neumí vybrat. Nahlaste to prosím v systému hlášení chyb LocalThings a přiložte log Home Assistantu.",
-      "handshake_timeout": "Spotřebič odpověděl na portu lokálního API, ale nedokončil DTLS handshake ani po opakovaném pokusu. Zkuste to znovu. Pokud to stále selhává, restart spotřebiče uvolní připojení, která stále drží; přesnou chybu najdete v logu Home Assistantu.",
+      "handshake_timeout": "Spotřebič odpověděl na portu lokálního API, ale nedokončil DTLS handshake ani po opakovaném pokusu. Zkuste to znovu. Pokud to stále selhává, restart spotřebiče uvolní připojení, která stále drží; přesnou chybu najdete v logu Home Assistantu. [Průvodce řešením potíží]({troubleshooting_url})",
       "cert_rejected": "Spotřebič odmítl certifikát. Certifikát CA a klíč pravděpodobně nepatří CA AC14K_M, které spotřebič důvěřuje, nebo k sobě nepasují. Přesný alert, který spotřebič odeslal, najdete v logu Home Assistanta.",
-      "psk_rejected": "Spotřebič odmítl předsdílený klíč. Identita nebo klíč jsou chybné, nebo patří jinému spotřebiči či vlastníkovi, který se mezitím změnil. Přesný alert je v logu Home Assistant.",
-      "identity_unproven": "Klíč fungoval, ale spotřebič přes šifrované spojení nenahlásil své ID zařízení OCF, takže LocalThings nemůže potvrdit, který spotřebič klíč drží, a nepřidá ho. Zkuste to znovu, když je spotřebič probuzený. Pokud se to opakuje, dejte nám vědět v [issue #435]({issue_url}) a přiložte log Home Assistant.",
+      "psk_rejected": "Spotřebič odmítl předsdílený klíč. Identita nebo klíč jsou chybné, nebo patří jinému spotřebiči či vlastníkovi, který se mezitím změnil. Přesný alert je v logu Home Assistant. [Průvodce řešením potíží]({troubleshooting_url})",
+      "identity_unproven": "Klíč fungoval, ale spotřebič přes šifrované spojení nenahlásil své ID zařízení OCF, takže LocalThings nemůže potvrdit, který spotřebič klíč drží, a nepřidá ho. Zkuste to znovu, když je spotřebič probuzený. Pokud se to opakuje, [založte issue]({issues_url}) a přiložte log Home Assistant.",
       "invalid_psk_identity": "Zadejte identitu jako UUID, například 12345678-1234-1234-1234-123456789abc.",
       "psk_identity_zero_byte": "Toto UUID obsahuje nulový bajt, který nainstalovaný transport nedokáže odeslat. Obnovenou identitu ponechte beze změny.",
       "invalid_psk_key": "Zadejte klíč jako 32 nebo 64 šestnáctkových znaků.",
@@ -2959,15 +3207,18 @@
       "cloud_unreachable": "Nepodařilo se spojit s cloudovou bránou Samsung a získat UUID potřebné k vystavení certifikátu tohoto zařízení. Zkontrolujte přístup Home Assistanta k internetu a zkuste to znovu.",
       "unexpected_response": "Připojení k zařízení proběhlo úspěšně, ale nevrátilo použitelný popis zařízení. Nemusí jít o spotřebič, který tato integrace podporuje. Co zařízení odeslalo, najdete v logu Home Assistanta.",
       "tv_in_standby": "Televizor je v pohotovostním režimu. Zapněte ho a zkuste to znovu.",
+      "tv_service_offline": "Připojení k televizoru proběhlo, ale jeho vlastní služba SmartThings je offline a bez ní televizor v místní síti nic nesdílí. Zkontrolujte v aplikaci SmartThings, zda je televizor připojený, a zkuste to znovu.",
+      "tv_service_not_enabled": "Služba SmartThings televizoru se nespustila, takže televizor s LocalThings stále nic nesdílí. Vypněte a znovu zapněte televizor, zkontrolujte v aplikaci SmartThings, zda je připojený, a zkuste to znovu. Odpověď televizoru je v protokolu Home Assistantu.",
       "cannot_connect": "K zařízení se nelze připojit. Zkontrolujte, zda je IP adresa správná a zda je spotřebič zapnutý a připojený k vaší síti.",
       "invalid_ca": "Certifikát CA nebo privátní klíč se nepodařilo načíst. Ověřte, že obsah PEM je správný a že klíč odpovídá certifikátu.",
       "unknown": "Neočekávaná chyba. Podrobnosti najdete v protokolech Home Assistant.",
       "wrong_device": "Na této adrese odpověděl spotřebič Samsung, ale není to tento — ohlásil jinou identitu. Zkontrolujte, že adresa patří tomuto spotřebiči. Chcete-li přidat ten druhý, použijte možnost Přidat zařízení.",
-      "token_not_received": "Nedorazil žádný token zařízení. Zkontrolujte, že je na spotřebiči zapnuté dálkové ovládání se zavřenými dvířky a že dosáhne na Home Assistant na port 8889 – nebo vložte token získaný jinak.",
+      "token_not_received": "Nedorazil žádný token zařízení. Nechte pole prázdné a zkuste to znovu. Zatímco Home Assistant čeká, zapněte podle návodu k vašemu modelu funkci Remote Control, Smart Control nebo Smart Connect. Ujistěte se, že spotřebič dosáhne na Home Assistant na portu 8889. Pokud ne, získejte token jinak a vložte jej sem. [Průvodce řešením potíží]({troubleshooting_url})",
       "invalid_token": "Spotřebič tento token zařízení odmítl. Nechte pole prázdné a vyžádejte si nový.",
       "callback_port_in_use": "Port 8889 je v Home Assistant už obsazený, obvykle ještě čekající žádostí o token. Zkuste to znovu za minutu a půl.",
       "callback_cert_rejected": "Spotřebič se ozval zpět na portu 8889, ale odmítl certifikát Home Assistant podepsaný sám sebou. Vložte certifikát a klíč CA AC14K_M, aby LocalThings podepsal certifikát, který přijme; žádost o token se pak spustí znovu.",
-      "callback_ca_rejected": "Spotřebič se ozval zpět na portu 8889, ale odmítl i certifikát podepsaný AC14K_M. Vložte token získaný jiným způsobem; chybu handshaku najdete v protokolu Home Assistant."
+      "callback_ca_rejected": "Spotřebič se ozval zpět na portu 8889, ale odmítl i certifikát podepsaný AC14K_M. Vložte token získaný jiným způsobem; chybu handshaku najdete v protokolu Home Assistant.",
+      "ca_refused": "{host} odmítl i certifikát podepsaný touto CA. Podle bezpečnostních metadat používá jen certifikáty, proto zkontrolujte, že jste vložili CA AC14K_M a odpovídající klíč. Přesný alert je v logu Home Assistant."
     },
     "abort": {
       "already_configured": "Zařízení je již nakonfigurováno",
@@ -2979,7 +3230,7 @@
       "reauth_unsupported": "Tento spotřebič tu nemá žádné přihlašovací údaje k obnovení. Pokud přestal odpovídat, odeberte ho a přidejte znovu."
     },
     "progress": {
-      "legacy_token": "Čeká se, až {host} pošle token zařízení do Home Assistant na port 8889. Trvá to až minutu a půl."
+      "legacy_token": "Čeká se, až {host} pošle token zařízení do Home Assistant na port 8889. Zatímco Home Assistant čeká, zapněte podle návodu k vašemu modelu funkci Remote Control, Smart Control nebo Smart Connect. Trvá to až minutu a půl."
     }
   },
   "options": {
@@ -2992,7 +3243,9 @@
           "cloud_courses": "Stažené cykly",
           "forget_learned_modes": "Zapomenout zapamatované režimy",
           "debug_write": "Ladění: zápis do prostředku",
-          "camera_casting": "Přenos kamer"
+          "camera_casting": "Přenos kamer",
+          "push_input_changes": "Okamžité změny vstupu",
+          "wake_mac": "Adresa Wake-on-LAN"
         }
       },
       "settings": {
@@ -3078,13 +3331,28 @@
         "data": {
           "camera_casting": "Přenášet kamery přes LocalThings (ffmpeg)"
         }
+      },
+      "push_input_changes": {
+        "title": "Okamžité změny vstupu",
+        "description": "Když je tato volba zapnutá, Home Assistant zobrazí změnu vstupu na tomto televizoru zhruba do sekundy, a ne až při dalším dotazu.\n\nTelevizor tyto změny posílá jen jednomu příjemci. Dokud je volba zapnutá, je tímto příjemcem Home Assistant, takže aplikace SmartThings u tohoto televizoru přestane dostávat změny vstupu a přehrávaného obsahu. Po vypnutí volby televizor vypněte a znovu zapněte, aby je aplikace SmartThings opět dostávala.",
+        "data": {
+          "push_input_changes": "Posílat změny vstupu do Home Assistantu"
+        }
+      },
+      "wake_mac": {
+        "title": "Adresa Wake-on-LAN",
+        "description": "LocalThings zapíná toto zařízení odesláním paketu Wake-on-LAN na všechny jeho známé adresy MAC. Pokud ho to neprobudí, zadejte adresu MAC, která funguje, a paket se bude posílat jen na ni. Ponechte prázdné pro automatický výběr.",
+        "data": {
+          "wake_mac": "Adresa MAC"
+        }
       }
     },
     "error": {
       "empty_payload": "Zadejte alespoň jedno pole k zápisu.",
       "write_failed": "Zápis se nezdařil. Podrobnosti najdete v protokolech Home Assistant.",
       "cloud_course_name_duplicate": "Dva cykly mají stejný název. Názvy musí být jedinečné.",
-      "cloud_course_unknown_course": "Tento program zařízení nenabízí. Vyberte jej ze seznamu."
+      "cloud_course_unknown_course": "Tento program zařízení nenabízí. Vyberte jej ze seznamu.",
+      "invalid_mac": "Zadejte adresu MAC, například 12:34:56:78:9a:bc."
     },
     "abort": {
       "not_loaded": "Toto zařízení ještě není připojeno. Zkuste to znovu, až se načte."
@@ -3096,7 +3364,7 @@
   "issues": {
     "device_gap": {
       "title": "Neúplné pokrytí funkcí pro {device_name}",
-      "description": "Toto zařízení nemá úplné pokrytí funkcí. Buď nebyl rozpoznán jeho typ spotřebiče, nebo některé jím poskytované prostředky ještě nejsou namodelovány. Bude i nadále fungovat se vším, co je již podporováno. Podporu můžete pomoci rozšířit tak, že přejdete do Nastavení > Zařízení a služby > {device_name} > nabídka (vpravo nahoře) > Stáhnout diagnostiku a poté ji vložíte do odkazované šablony issue."
+      "description": "Toto zařízení nemá úplné pokrytí funkcí. Buď nebyl rozpoznán jeho typ spotřebiče, nebo některé jím poskytované prostředky ještě nejsou namodelovány. Bude i nadále fungovat se vším, co je již podporováno. Nejprve aktualizujte LocalThings na nejnovější verzi a restartujte Home Assistant, protože toto zařízení už může být podporováno. Podporu můžete pomoci rozšířit tak, že přejdete do Nastavení > Zařízení a služby > {device_name} > nabídka (vpravo nahoře) > Stáhnout diagnostiku a poté ji vložíte do odkazované šablony issue."
     },
     "cloud_courses_undiscovered": {
       "title": "Stažené cykly nejsou nastaveny pro {device_name}",
@@ -3108,6 +3376,21 @@
     }
   },
   "exceptions": {
+    "range_unit_unavailable": {
+      "message": "Před změnou jednotky zapněte dálkové ovládání a počkejte, až budou trouba a varná deska nečinné."
+    },
+    "cleaning_requires_off": {
+      "message": "Před spuštěním čisticího cyklu vypněte klimatizaci."
+    },
+    "cleaning_power_updating": {
+      "message": "Počkejte na aktualizaci stavu napájení klimatizace a zkuste to znovu."
+    },
+    "cleaning_power_unknown": {
+      "message": "Nelze potvrdit stav napájení klimatizace. Zkontrolujte připojení a zkuste to znovu."
+    },
+    "freeze_wash_not_idle": {
+      "message": "Před dalším spuštěním počkejte na dokončení Freeze Wash."
+    },
     "remote_control_disabled": {
       "message": "Dálkové ovládání je na tomto zařízení vypnuté. V návodu ke spotřebiči zjistěte, jak zapnout dálkové ovládání, než jej bude moci Home Assistant ovládat."
     },
@@ -3125,6 +3408,9 @@
     },
     "resource_href_required": {
       "message": "Je vyžadován href prostředku."
+    },
+    "write_href_query": {
+      "message": "Zápis nemůže obsahovat dotaz: {href} jej obsahuje. Zapište na cestu bez něj."
     },
     "bubble_soak_unavailable_for_cycle": {
       "message": "Bublinkové namáčení není u vybraného cyklu k dispozici."

@@ -32,6 +32,30 @@ TRANSPORT_LEGACY_HTTP = "legacy_http"
 # each href /oic/res advertises is read on its own (registry/flat.py).
 CONF_READ_MODE = "read_mode"
 READ_MODE_PER_HREF = "per_href"
+# READ_MODE_MFL_PER_HREF: the board's /device/0 can't arrive under a
+# max_fragment_length, so it's read per href like a flat board. Unlike a flat
+# board, /oic/res isn't its complete list, so the hrefs come from several
+# sources (registry/mfl.py).
+READ_MODE_MFL_PER_HREF = "mfl_per_href"
+
+# The DTLS engine a certificate entry's handshake runs on (#504). Absent: the
+# pyOpenSSL `CertificateAuth`. DTLS_ENGINE_MFL: `FragmentingCertificateAuth`
+# offering max_fragment_length, for boards whose own handshake flight won't
+# fit one frame and that leave Wi-Fi when they have to send it.
+CONF_DTLS_ENGINE = "dtls_engine"
+DTLS_ENGINE_MFL = "mfl1024"
+MFL_FRAGMENT_LENGTH = 1024
+# The setup and reconfigure checkbox that forces DTLS_ENGINE_MFL.
+CONF_USE_MFL = "use_max_fragment_length"
+# The hrefs a READ_MODE_MFL_PER_HREF board answered at setup, one source of
+# its href list among several (registry/mfl.py).
+CONF_MFL_HREFS = "mfl_hrefs"
+
+# Set at setup only when a PSK appliance answered from an ephemeral source port
+# after the fixed one (transport.local_source_port) timed out, as the Family
+# Hub does (#679). Such an entry skips the fixed port; nothing is guessed at
+# runtime, so an appliance that is merely off never latches it.
+CONF_EPHEMERAL_SOURCE_PORT = "ephemeral_source_port"
 
 # The legacy 8888 bridge needs one credential the CoAP path does not: a
 # device token, which only the appliance can issue (see
@@ -102,6 +126,13 @@ CONF_OCF_DEVICE_ID = "ocf_device_id"
 # the lease moves (issue #469). Absent on boards that don't report
 # /wirelessinfo/vs/0, and on entries whose last poll predates this key.
 CONF_MAC = "mac"
+# [host, address]: `address` answered nothing while the appliance answered at
+# `host`, so it is another interface of the same appliance (issue #994). A
+# sighting there in standby, when neither answers, is refused too (#1247).
+CONF_SECOND_INTERFACE = "second_interface"
+# The MAC this host's ARP table gave for CONF_HOST while a TV answered there. A
+# dual-Wi-Fi TV reports only its other radio's, which doesn't wake it (#1248).
+CONF_HOST_MAC = "host_mac"
 CONF_MODEL = "model"
 CONF_MANUFACTURER = "manufacturer"
 CONF_DEVICE_TYPE = "device_type"
@@ -156,6 +187,21 @@ DEFAULT_CLOUD_COURSES_ENABLED = True
 # stream, only with more delay (docs/samsung-tv.md#camera-casting).
 CONF_CAMERA_CASTING = "camera_casting"
 DEFAULT_CAMERA_CASTING = False
+
+# Options-flow key (families with pushed_hrefs, the TV): hold OBSERVE
+# relations on those hrefs, so a source switch shows within a second. Off by
+# default: the TV keeps one observer per resource, so while the relations are
+# held the SmartThings cloud gets no input or content changes from it.
+CONF_PUSH_INPUT_CHANGES = "push_input_changes"
+DEFAULT_PUSH_INPUT_CHANGES = False
+
+# Families turned on by Wake-on-LAN. The Premiere wakes from its wired MAC
+# with Power On with Mobile on (#1054).
+WAKE_FAMILIES = frozenset({"tv", "projector"})
+
+# Options-flow key (WAKE_FAMILIES): the one MAC the magic packet goes to,
+# instead of every MAC LocalThings knows. Absent means automatic.
+CONF_WAKE_MAC = "wake_mac"
 
 # The subdevices the user switched off in the options flow, as {key: name};
 # the name labels one whose device is gone. A slot can pass the liveness
@@ -288,9 +334,14 @@ DEVICE_SUPPORT_ISSUE_URL = (
     "https://github.com/mbillow/localthings/issues/new?template=device-support.yml"
 )
 
-# Where setup points anyone taking the pre-shared-key path: the plan, what
-# has been learned so far, and the place to report how it went.
-PSK_TRACKING_ISSUE_URL = "https://github.com/mbillow/localthings/issues/435"
+# Where setup points anyone who needs a pre-shared key: what owners have tried
+# so far, its risks, and how to check a key before importing it.
+CREDENTIAL_GUIDE_URL = (
+    "https://github.com/mbillow/localthings/blob/main/docs/credential-acquisition.md"
+)
+ISSUES_URL = "https://github.com/mbillow/localthings/issues"
+TROUBLESHOOTING_URL = "https://github.com/mbillow/localthings/blob/main/docs/troubleshooting.md"
+SMARTTHINGS_ADVANCED_URL = "https://my.smartthings.com/advanced"
 
 # Service names (services.py), shared with config_flow.py so the
 # options-flow debug panel calls the exact same service a user could call

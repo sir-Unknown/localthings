@@ -15,7 +15,10 @@ elsewhere costs an override row rather than a table of its own.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import re
+import sqlite3
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from functools import cache
@@ -130,6 +133,16 @@ RESOURCES: tuple[Resource, ...] = (
         rename={"values": "value"},
     ),
     Resource(endpoint="consumables", wrapper="Consumables", href="/consumable/vs/0", as_items=True),
+    # The TP6X_HVTL_17K humidifying purifier's humidity (#1178), in the CoAP
+    # dehumidifiers' field names. The endpoint follows the other wrappers'
+    # lowercase spelling; neither it nor a write is confirmed on hardware yet.
+    Resource(
+        endpoint="humidity",
+        wrapper="Humidity",
+        href="/humidity/vs/0",
+        rename={"current": "humidity", "desired": "desiredHumidity"},
+        numeric=frozenset({"desired"}),
+    ),
 )
 
 # A washer's or dryer's Mode is its cycle (`Course_XX`), which CoAP laundry
@@ -151,11 +164,21 @@ _REGION_CONFIGURATION = (
     Resource(endpoint="configuration", wrapper="Configuration", href="/configuration/vs/0"),
 )
 
+# A dishwasher's Mode carries the same Course_/WashingTimes_/DrumClean tokens CoAP
+# dishwashers serve on /course/vs/0, and its Washer the sanitize/speedBooster/zone
+# settings they keep on /dishwasher/vs/0 (DW60M9970SS, #1085). Writes are unmeasured,
+# so the course is held for a start as on the washer.
+_DISHWASHER = (
+    *_LAUNDRY,
+    Resource(endpoint="washer", wrapper="Washer", href="/dishwasher/vs/0"),
+)
+
 # Resources a device type keeps somewhere else, keyed by the `type` its own
 # record reports.
 _BY_TYPE: dict[str, tuple[Resource, ...]] = {
     "Washer": _LAUNDRY,
     "Dryer": _LAUNDRY,
+    "Dishwasher": _DISHWASHER,
     "Air_Conditioner": _REGION_CONFIGURATION,
     "Air_Purifier": _REGION_CONFIGURATION,  # TP6X_VTL_16K (#608)
     "Refrigerator": _REGION_CONFIGURATION,  # DONGLE_0281 (#698)
@@ -303,11 +326,11 @@ def with_cavity_modes(bodies: dict[str, Any], lower: bool, divided: bool | None)
 
 
 # Record types that stand in for a missing `deviceSubType`. The DONGLE_0281
-# fridge (#698), DONGLE_DRY dryer (#761) and DONGLE_WM washer (#762) report
-# only their record's `type`. Other types stay out: a hood slot's record says
-# `Cooktop` (#676), and as a subtype that would outrank the board token that
-# types it.
-_RECORD_TYPE_AS_SUBTYPE = frozenset({"Dryer", "Refrigerator", "Washer"})
+# fridge (#698), DONGLE_DRY dryer (#761), DONGLE_WM washer (#762) and NV9900J
+# oven (#1189) report only their record's `type`. Other types stay out: a hood
+# slot's record says `Cooktop` (#676), and as a subtype that would outrank the
+# board token that types it.
+_RECORD_TYPE_AS_SUBTYPE = frozenset({"Dryer", "Oven", "Refrigerator", "Washer"})
 
 
 def with_record_type(bodies: Mapping[str, Any], device_type: str | None) -> dict[str, Any]:
@@ -364,6 +387,60 @@ def _split_joined(value: Any) -> Any:
             if part != "" and part not in out:
                 out.append(part)
     return out
+
+
+# What the bridge answers for `EnergyConsumption.saveLocation`: a SQLite file,
+# base64-encoded. Its `power_usage` is a lifetime counter in tenths of a kWh,
+# one row per hour of use (`date` YYYYMMDDHH): on the DW60M9970SS (#1085) a
+# wash adds about 12, or 1.2 kWh. The record's `EnergyKW_396` says nothing
+# about the scale: laundry and dishwasher boards of every kind report that same value.
+#
+# The largest reading, not the newest row: an appliance kept off the internet
+# can have a wrong clock, which would put a stale row last by `date`. For a
+# lifetime counter the two agree whenever the clock is right.
+_SQLITE_MAGIC = b"SQLite format 3\x00"
+_USAGE_QUERY = "SELECT MAX(power_usage) FROM power_usage_table"
+# The file comes over TLS 1.0 that nothing verifies, so it is untrusted input:
+# bounded (the DW60M9970SS's year of hours is ~50 kB) and opened in SQLite's
+# defensive mode. The text cap leaves room for base64 and its line breaks.
+_USAGE_LOG_MAX_BYTES = 1 << 20
+USAGE_LOG_MAX_TEXT = 2 * _USAGE_LOG_MAX_BYTES
+# Defensive mode doesn't bound CPU: a crafted file can make the table a view
+# over a recursive CTE that never ends, so the query must read a real table
+# and gets a step budget far above a year of rows.
+_USAGE_TABLE_QUERY = "SELECT type FROM sqlite_master WHERE name = 'power_usage_table'"
+_USAGE_QUERY_STEPS = 10_000_000
+
+
+def usage_db_cumulative_wh(payload: object) -> int | None:
+    """The lifetime energy reading in an 8888 usage log, in Wh, or None for
+    anything that isn't one: no entity beats a wrong number."""
+    if not isinstance(payload, str | bytes) or len(payload) > USAGE_LOG_MAX_TEXT:
+        return None
+    try:
+        raw = base64.b64decode(payload)
+    except (binascii.Error, ValueError):
+        return None
+    if len(raw) > _USAGE_LOG_MAX_BYTES or not raw.startswith(_SQLITE_MAGIC):
+        return None
+    db = sqlite3.connect(":memory:")
+    try:
+        db.setconfig(sqlite3.SQLITE_DBCONFIG_DEFENSIVE, True)
+        db.deserialize(raw)
+        db.execute("PRAGMA trusted_schema = OFF")
+        db.set_progress_handler(lambda: 1, _USAGE_QUERY_STEPS)
+        table = db.execute(_USAGE_TABLE_QUERY).fetchone()
+        row = db.execute(_USAGE_QUERY).fetchone() if table == ("table",) else None
+    except sqlite3.Error:
+        return None
+    finally:
+        db.close()
+    value = row[0] if row else None
+    # 0 is what a counter that never ran reads as, and a total_increasing
+    # sensor would book the next real reading as the whole lifetime again.
+    if isinstance(value, bool) or not isinstance(value, int | float) or value <= 0:
+        return None
+    return int(value) * 100
 
 
 def unwrap(*responses: Mapping[str, Any]) -> dict[str, Any]:

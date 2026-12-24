@@ -28,7 +28,7 @@ from .const import (
 )
 from .coordinator import LocalThingsCoordinator
 from .entity import LocalThingsEntity, async_add_bound_entities
-from .observe import MODE_OBSERVE, MODE_POLL
+from .observe import MODE_OBSERVE, MODE_PARTIAL, MODE_POLL
 from .registry.entities import SensorDesc
 from .registry.subdevices import MAIN
 
@@ -36,6 +36,8 @@ from .registry.subdevices import MAIN
 # absorbs a seconds board's arrival jitter near the end (#772).
 _DEADBAND_FRACTION = 0.05
 _DEADBAND_FLOOR = timedelta(seconds=2)
+# How long after a sticky hold arms its bypass is ignored (see _settling).
+_STICKY_BYPASS_SETTLE_S = 60.0
 
 
 async def async_setup_entry(
@@ -75,10 +77,13 @@ class LocalThingsSensor(LocalThingsEntity, SensorEntity):
         self._sticky_value = None
         self._sticky_until: float | None = None
         self._sticky_spent = False
+        self._sticky_armed_at: float | None = None
 
     @property
     def native_unit_of_measurement(self):
         desc = cast(SensorDesc, self._bound.desc)
+        if desc.resource_unit_fn is not None:
+            return desc.resource_unit_fn(self._resources)
         if desc.unit_fn is not None:
             return desc.unit_fn(self.coordinator.resource(self._bound.href))
         return self._attr_native_unit_of_measurement
@@ -161,13 +166,28 @@ class LocalThingsSensor(LocalThingsEntity, SensorEntity):
                 )
                 self._sticky_until = now + desc.sticky_seconds
                 self._sticky_spent = True
-        elif desc.sticky_bypass_fn is not None and desc.sticky_bypass_fn(rep):
+                self._sticky_armed_at = now
+        elif (
+            desc.sticky_bypass_fn is not None
+            and desc.sticky_bypass_fn(rep)
+            and not self._settling(now)
+        ):
             self._sticky_until = None
             self._sticky_spent = False
+            self._sticky_armed_at = None
             return raw
 
         holding = self._sticky_until is not None and now < self._sticky_until
         return self._sticky_value if holding else raw
+
+    def _settling(self, now: float) -> bool:
+        """Whether the hold was armed too recently for a bypass to be a new
+        cycle. #1160's dryer read Finish, then its last running stage
+        (Cooling, state still Run) for 3 s, then Finish again: a bypass
+        honoured then released the hold and announced Finish twice. Nobody
+        unloads, reloads and starts an appliance within this window."""
+        armed = self._sticky_armed_at
+        return armed is not None and now - armed < _STICKY_BYPASS_SETTLE_S
 
     def _apply_hysteresis(self, raw):
         """Hold the last value this entity actually reported until a new one
@@ -199,7 +219,8 @@ class LocalThingsSensor(LocalThingsEntity, SensorEntity):
 
 class LocalThingsConnectionModeSensor(CoordinatorEntity[LocalThingsCoordinator], SensorEntity):
     """Diagnostic sensor exposing whether this device is currently
-    receiving push notifications (observe mode) or being polled only.
+    receiving push notifications (observe mode), polled with a few pushed
+    states (partial), or polled only.
     Disabled by default — it's for troubleshooting, not everyday use."""
 
     _attr_has_entity_name = True
@@ -207,7 +228,7 @@ class LocalThingsConnectionModeSensor(CoordinatorEntity[LocalThingsCoordinator],
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_entity_registry_enabled_default = False
     _attr_device_class = SensorDeviceClass.ENUM
-    _attr_options = [MODE_OBSERVE, MODE_POLL]  # noqa: RUF012 -- HA `_attr_*` convention
+    _attr_options = [MODE_OBSERVE, MODE_PARTIAL, MODE_POLL]  # noqa: RUF012 -- HA `_attr_*` convention
 
     def __init__(self, coordinator: LocalThingsCoordinator) -> None:
         super().__init__(coordinator)

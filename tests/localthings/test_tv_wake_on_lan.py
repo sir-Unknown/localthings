@@ -8,6 +8,7 @@ coordinator then polls quickly for the TV to come back on its new port.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import time
 from unittest.mock import AsyncMock, patch
@@ -18,19 +19,23 @@ from homeassistant.components.media_player import MediaPlayerEntityFeature
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.localthings import wol
-from custom_components.localthings.const import CONF_MAC, DOMAIN
-from custom_components.localthings.coordinator import DeviceSilent
+from custom_components.localthings.const import CONF_HOST_MAC, CONF_MAC, CONF_WAKE_MAC, DOMAIN
+from custom_components.localthings.coordinator import DeviceSilent, snapshot_store
+from custom_components.localthings.registry.batch import parse_device0_batch
 from custom_components.localthings.registry.entities import MediaPlayerDesc
 from custom_components.localthings.registry.flat import BoardInStandby
+from custom_components.localthings.registry.identity import DeviceIdentity
 from custom_components.localthings.sensor import LocalThingsConnectionModeSensor
+from tests.conftest import FIXTURES
 from tests.localthings.test_soundbar import ENTRY_DATA as SOUNDBAR_DATA
-from tests.localthings.test_soundbar import _setup_soundbar
+from tests.localthings.test_soundbar import FakeSoundbarSession, _setup_soundbar
 from tests.localthings.test_tv_media_player_tu7172 import ENTRY_DATA, MOCK_TV_DI, _setup_tv
 
 TV_MAC = "02:00:00:00:00:01"
+HOST_MAC = "02:00:00:00:00:04"
 _POWER = (["sec", "tv", "switch", "binary"], {"value": True})
 
 
@@ -76,7 +81,7 @@ def test_send_repeats_to_every_target_and_skips_a_refusal(monkeypatch) -> None:
     sleeps: list[float] = []
 
     count = wol.send_magic_packet(
-        TV_MAC, ["255.255.255.255", "10.9.9.9", "192.0.2.103"], sleep=sleeps.append
+        [TV_MAC], ["255.255.255.255", "10.9.9.9", "192.0.2.103"], sleep=sleeps.append
     )
 
     assert count == 6
@@ -190,10 +195,10 @@ def _switch_off(coordinator) -> None:
 @pytest.fixture
 def packets():
     """Record magic packets instead of sending them."""
-    sent: list[tuple[str, list[str]]] = []
+    sent: list[tuple[list[str], list[str]]] = []
 
-    def _send(mac, targets, **kwargs):
-        sent.append((mac, list(targets)))
+    def _send(macs, targets, **kwargs):
+        sent.append((list(macs), list(targets)))
         return len(targets)
 
     with (
@@ -241,7 +246,7 @@ async def test_a_tv_that_is_off_is_woken_once(hass: HomeAssistant, packets, no_f
     remote_id = hass.states.async_all("remote")[0].entity_id
     await hass.services.async_call("remote", "turn_on", {"entity_id": remote_id}, blocking=True)
 
-    assert packets == [(TV_MAC, ["255.255.255.255"])]
+    assert packets == [([TV_MAC], ["255.255.255.255"])]
     assert _POWER not in session.writes
     no_follow.set()
     await hass.async_block_till_done()
@@ -297,7 +302,7 @@ async def test_concurrent_wake_requests_share_startup(
         assert not packets
         assert coordinator.av._wake_task is None
     else:
-        assert packets == [(TV_MAC, ["255.255.255.255"])]
+        assert packets == [([TV_MAC], ["255.255.255.255"])]
         task = coordinator.av._wake_task
         assert task is not None
         coordinator.av.close()
@@ -320,7 +325,7 @@ async def test_the_registry_mac_wakes_an_entry_that_stores_none(
 
     await coordinator.av.async_power_on(_media_bound(coordinator))
 
-    assert packets == [(TV_MAC, ["255.255.255.255"])]
+    assert packets == [([TV_MAC], ["255.255.255.255"])]
 
 
 async def test_a_tv_with_no_mac_keeps_the_write_and_its_error(hass: HomeAssistant, packets) -> None:
@@ -350,7 +355,7 @@ async def test_a_tv_switched_off_since_the_last_poll_is_woken(
 
     await coordinator.av.async_power_on(_media_bound(coordinator))
 
-    assert packets == [(TV_MAC, ["255.255.255.255"])]
+    assert packets == [([TV_MAC], ["255.255.255.255"])]
     assert _POWER not in session.writes
 
 
@@ -539,7 +544,7 @@ async def test_a_tv_loaded_while_off_shows_off_and_can_be_woken(
         {"entity_id": _state(hass, "media_player").entity_id},
         blocking=True,
     )
-    assert packets == [(TV_MAC, ["255.255.255.255"])]
+    assert packets == [([TV_MAC], ["255.255.255.255"])]
 
 
 async def test_a_tv_with_no_mac_loaded_while_off_stays_unavailable(hass: HomeAssistant) -> None:
@@ -687,6 +692,9 @@ async def test_a_tv_gone_silent_after_reading_off_is_not_reconnected(
     entry = _tv_entry(hass, **{CONF_MAC: TV_MAC})
     session = await _setup_tv(hass, entry)
     coordinator = hass.data[DOMAIN][entry.entry_id]
+    # The session too: a background read still in flight from setup would
+    # otherwise put the session's own switch value back in the cache.
+    session.resources[_SWITCH] = {"value": switch}
     coordinator._observe.apply(_SWITCH, {"value": switch}, source="poll")
 
     with (
@@ -975,3 +983,314 @@ async def test_a_registry_mac_added_later_is_seen(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
 
     assert coordinator.av.wakeable()
+
+
+# --- every MAC the board reports, and the projector (#1054) -------------------
+
+WIRED_MAC = "02:00:00:00:00:02"
+
+
+def test_send_covers_each_mac_once_per_round(monkeypatch) -> None:
+    sent: list[tuple[bytes, tuple[str, int]]] = []
+
+    class _Socket:
+        def __init__(self, *args) -> None:
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc) -> None:
+            pass
+
+        def setsockopt(self, *args) -> None:
+            pass
+
+        def sendto(self, payload, address) -> None:
+            sent.append((payload, address))
+
+    monkeypatch.setattr(wol.socket, "socket", _Socket)
+
+    count = wol.send_magic_packet(
+        [TV_MAC, WIRED_MAC, TV_MAC], ["255.255.255.255"], packets=2, sleep=lambda _s: None
+    )
+
+    assert count == 4
+    assert [payload for payload, _a in sent] == [
+        wol.magic_packet(TV_MAC),
+        wol.magic_packet(WIRED_MAC),
+    ] * 2
+
+
+async def test_the_board_s_wired_and_wifi_macs_are_woken_too(
+    hass: HomeAssistant, packets, no_follow
+) -> None:
+    """A wired set can be stored under its Wi-Fi MAC (#1054), so the packet
+    also goes to both MACs /sec/tv/deviceinfo reports, each once."""
+    entry = _tv_entry(hass, **{CONF_MAC: TV_MAC})
+    await _setup_tv(hass, entry)
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+    _switch_off(coordinator)
+    resource = coordinator.resource
+    info = {
+        "x.com.samsung.tv.wifimac": TV_MAC.upper().replace(":", "-"),
+        "x.com.samsung.tv.ethmac": WIRED_MAC,
+        "x.com.samsung.tv.p2pmac": "02:00:00:00:00:03",
+    }
+
+    def _resource(href: str) -> dict:
+        return info if href == "/sec/tv/deviceinfo" else resource(href)
+
+    with patch.object(coordinator, "resource", _resource):
+        await coordinator.av.async_power_on(_media_bound(coordinator))
+
+    assert packets == [([TV_MAC, WIRED_MAC], ["255.255.255.255"])]
+
+
+async def test_after_a_restart_with_the_tv_off_the_snapshot_macs_are_woken(
+    hass: HomeAssistant, packets, no_follow, hass_storage
+) -> None:
+    """The entry holds a wired TV's Wi-Fi MAC and nothing live names the
+    other one, so it comes from the discovery snapshot (#1202)."""
+    entry = _tv_entry(hass, **{CONF_MAC: TV_MAC})
+    await _setup_tv(hass, entry)
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    stored = hass_storage[snapshot_store(hass, entry).key]["data"]["resources"]
+    stored["/sec/tv/deviceinfo"] = {
+        "x.com.samsung.tv.wifimac": TV_MAC,
+        "x.com.samsung.tv.ethmac": WIRED_MAC,
+    }
+
+    with patch(
+        "custom_components.localthings.coordinator.create_transport",
+        side_effect=OSError("off"),
+    ):
+        await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        coordinator = hass.data[DOMAIN][entry.entry_id]
+        assert not coordinator.resource("/sec/tv/deviceinfo")
+
+        await coordinator.av.async_power_on(_media_bound(coordinator))
+
+    assert packets == [([TV_MAC, WIRED_MAC], ["255.255.255.255"])]
+
+
+async def test_unusable_board_macs_are_skipped(hass: HomeAssistant, packets, no_follow) -> None:
+    entry = _tv_entry(hass, **{CONF_MAC: TV_MAC})
+    await _setup_tv(hass, entry)
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+    _switch_off(coordinator)
+    resource = coordinator.resource
+    info = {
+        "x.com.samsung.tv.wifimac": "**REDACTED**",
+        "x.com.samsung.tv.ethmac": "00:00:00:00:00:00",
+    }
+
+    def _resource(href: str) -> dict:
+        return info if href == "/sec/tv/deviceinfo" else resource(href)
+
+    with patch.object(coordinator, "resource", _resource):
+        await coordinator.av.async_power_on(_media_bound(coordinator))
+
+    assert packets == [([TV_MAC], ["255.255.255.255"])]
+
+
+def test_the_arp_table_gives_the_mac_behind_a_host(tmp_path, monkeypatch) -> None:
+    table = tmp_path / "arp"
+    table.write_text(
+        "IP address       HW type     Flags       HW address            Mask     Device\n"
+        "192.0.2.1        0x1         0x2         02:00:00:00:00:99     *        eth0\n"
+        "192.0.2.103      0x1         0x0         00:00:00:00:00:00     *        wlan0\n"
+        "192.0.2.103      0x1         0x2         02:00:00:00:00:04     *        eth0\n"
+    )
+    monkeypatch.setattr(wol, "_ARP_TABLE", table)
+    assert wol.neighbor_mac("192.0.2.103") == "02:00:00:00:00:04"
+    assert wol.neighbor_mac("192.0.2.10") is None
+
+    monkeypatch.setattr(wol, "_ARP_TABLE", tmp_path / "missing")
+    assert wol.neighbor_mac("192.0.2.103") is None
+
+
+async def test_the_mac_behind_the_host_is_learned_and_woken(
+    hass: HomeAssistant, packets, no_follow
+) -> None:
+    """#1248: a dual-Wi-Fi TV reports only the radio that doesn't wake it."""
+    entry = _tv_entry(hass, **{CONF_MAC: TV_MAC})
+    with patch.object(wol, "neighbor_mac", return_value=HOST_MAC):
+        await _setup_tv(hass, entry)
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+    # A new entry's family is known only after its first poll.
+    await coordinator.async_refresh()
+    assert entry.data[CONF_HOST_MAC] == HOST_MAC
+
+    _switch_off(coordinator)
+    await coordinator.av.async_power_on(_media_bound(coordinator))
+
+    assert packets == [([TV_MAC, HOST_MAC], ["255.255.255.255"])]
+
+
+async def _enter_wake_mac(hass: HomeAssistant, entry, user_input: dict) -> dict:
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "wake_mac"}
+    )
+    return dict(await hass.config_entries.options.async_configure(result["flow_id"], user_input))
+
+
+async def test_a_mac_the_user_set_is_the_only_one_woken(
+    hass: HomeAssistant, packets, no_follow
+) -> None:
+    entry = _tv_entry(hass, **{CONF_MAC: TV_MAC, CONF_HOST_MAC: HOST_MAC})
+    await _setup_tv(hass, entry)
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+    _switch_off(coordinator)
+
+    result = await _enter_wake_mac(hass, entry, {CONF_WAKE_MAC: "02:00"})
+    assert result["errors"] == {CONF_WAKE_MAC: "invalid_mac"}
+    assert CONF_WAKE_MAC not in entry.options
+
+    await _enter_wake_mac(hass, entry, {CONF_WAKE_MAC: " 02-00-00-00-00-05 "})
+    assert entry.options[CONF_WAKE_MAC] == "02:00:00:00:00:05"
+    await coordinator.av.async_power_on(_media_bound(coordinator))
+    assert packets.pop() == (["02:00:00:00:00:05"], ["255.255.255.255"])
+    # The same address again waits for the wake in progress; another replaces it.
+    await coordinator.av.async_power_on(_media_bound(coordinator))
+    assert packets == []
+
+    await _enter_wake_mac(hass, entry, {})
+    assert CONF_WAKE_MAC not in entry.options
+    await coordinator.av.async_power_on(_media_bound(coordinator))
+    assert packets.pop() == ([TV_MAC, HOST_MAC], ["255.255.255.255"])
+
+
+async def test_the_learned_mac_wakes_a_tv_that_reports_none(
+    hass: HomeAssistant, packets, no_follow
+) -> None:
+    entry = _tv_entry(hass, **{CONF_HOST_MAC: HOST_MAC})
+    await _setup_tv(hass, entry)
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+    _switch_off(coordinator)
+
+    await coordinator.av.async_power_on(_media_bound(coordinator))
+
+    assert packets == [([HOST_MAC], ["255.255.255.255"])]
+
+
+async def test_a_mac_the_user_set_wakes_a_tv_that_reports_none(hass: HomeAssistant) -> None:
+    entry = _tv_entry(hass)
+    await _setup_tv(hass, entry)
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+    assert not coordinator.av.wakeable()
+
+    hass.config_entries.async_update_entry(entry, options={CONF_WAKE_MAC: HOST_MAC})
+
+    assert coordinator.av.wakeable()
+
+
+_PROJECTOR_DI = "5b8e2c71-9d4a-4f36-a0e3-1c7d9b2f6a58"
+_PROJECTOR_DATA = {
+    **ENTRY_DATA,
+    "device_key": _PROJECTOR_DI,
+    "ocf_device_id": _PROJECTOR_DI,
+    "model": "SP-LSP9TFAX",
+}
+
+
+class _FakeProjectorSession(FakeSoundbarSession):
+    """The Premiere in standby: every read answers, its switch off (#1054)."""
+
+    def __init__(self) -> None:
+        data = json.loads((FIXTURES / "projector_sp_lsp9tfax_standby_device.json").read_text())
+        self.resources = parse_device0_batch(data["device0"])
+        self.reads: list[str] = []
+        self.writes: list[tuple[list[str], dict]] = []
+
+
+async def _setup_projector(hass: HomeAssistant, **extra):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={**_PROJECTOR_DATA, **extra},
+        unique_id=f"localthings_{_PROJECTOR_DI}",
+        version=4,
+    )
+    entry.add_to_hass(hass)
+    session = _FakeProjectorSession()
+    identity = DeviceIdentity(
+        manufacturer="Samsung Electronics",
+        model="SP-LSP9TFAX",
+        name="The Premiere",
+        serial=None,
+        device_id=_PROJECTOR_DI,
+        device_types=("oic.wk.d", "x.com.st.d.projector"),
+        raw={"/oic/res": [{"href": href} for href in session.resources]},
+    )
+    with (
+        patch(
+            "custom_components.localthings.coordinator.create_transport",
+            return_value=session,
+        ),
+        patch(
+            "custom_components.localthings.coordinator.read_identity",
+            return_value=identity,
+        ),
+    ):
+        await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+    assert coordinator.device_type_name == "projector"
+    return coordinator, session
+
+
+async def test_a_projector_in_standby_is_woken_by_wake_on_lan(
+    hass: HomeAssistant, packets, no_follow
+) -> None:
+    """It answers in standby with its switch off; the packet, not a switch
+    write, turns it on (#1054)."""
+    _, session = await _setup_projector(hass, **{CONF_MAC: TV_MAC})
+    player = _state(hass, "media_player")
+    assert player.state == "off"
+    assert player.attributes["supported_features"] & MediaPlayerEntityFeature.TURN_ON
+
+    await hass.services.async_call(
+        "media_player", "turn_on", {"entity_id": player.entity_id}, blocking=True
+    )
+
+    assert packets == [([TV_MAC], ["255.255.255.255"])]
+    assert _POWER not in session.writes
+
+
+async def test_a_projector_with_no_mac_offers_no_turn_on(hass: HomeAssistant) -> None:
+    await _setup_projector(hass)
+
+    features = _state(hass, "media_player").attributes["supported_features"]
+    assert not features & MediaPlayerEntityFeature.TURN_ON
+
+
+async def test_a_woken_projector_keeps_its_session_and_polls_on(
+    hass: HomeAssistant, packets
+) -> None:
+    """It stays reachable in standby, so no follow-up closes its session or
+    starves the sub-poll that reads its switch (#1054)."""
+    coordinator, session = await _setup_projector(hass, **{CONF_MAC: TV_MAC})
+    live = coordinator._session
+    player = _state(hass, "media_player")
+
+    await hass.services.async_call(
+        "media_player", "turn_on", {"entity_id": player.entity_id}, blocking=True
+    )
+
+    assert packets == [([TV_MAC], ["255.255.255.255"])]
+    assert coordinator.av._wake_task is None
+    assert coordinator._session is live
+
+    session.resources["/sec/tv/switch/binary"]["value"] = True
+    session.reads.clear()
+    await coordinator.async_refresh()
+    task = coordinator._subpoll_task
+    assert task is not None
+    async with asyncio.timeout(5):
+        await task
+    await hass.async_block_till_done()
+    assert "/sec/tv/switch/binary" in session.reads
+    assert _state(hass, "media_player").state != "off"

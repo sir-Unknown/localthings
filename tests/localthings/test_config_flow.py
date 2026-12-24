@@ -9,7 +9,7 @@ from unittest.mock import patch
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.localthings.const import (
     CONF_BYPASS_REMOTE_CONTROL,
@@ -246,7 +246,7 @@ def fake_dtls(monkeypatch):
     monkeypatch.setattr(config_flow, "DtlsTransport", FakeSession)
     monkeypatch.setattr(
         "custom_components.localthings.probing._discover_advertised_ports",
-        lambda host: ((), None),
+        lambda host, **_: ((), None),
     )
     monkeypatch.setattr(
         "custom_components.localthings.probing._read_plaintext_identity",
@@ -1180,8 +1180,8 @@ async def test_self_signed_rejection_advances_to_the_fallback_ca_step(
         result["flow_id"], {CONF_HOST: MOCK_HOST}
     )
 
-    # Not an error on the host form: a menu that still offers the CA, last
-    # (#435: no refusing appliance has been reported to accept it).
+    # Not an error on the host form: with no doxm hint, a menu of every
+    # credential.
     assert result["type"] == FlowResultType.MENU
     assert result["step_id"] == "credential"
     assert result["menu_options"] == ["psk_owner", "psk_peer", "fallback_ca"]
@@ -1231,6 +1231,41 @@ async def test_fallback_ca_rejection_offers_another_ca_or_a_psk(
     result = await _choose(hass, result, "psk_owner")
     assert result["type"] == FlowResultType.FORM
     assert result["step_id"] == "psk_owner"
+
+
+async def test_certificate_only_appliance_gets_the_ca_form_back(
+    hass: HomeAssistant, monkeypatch, fake_dtls
+) -> None:
+    """`sct: 8` says no PSK will help, so a refused CA means the CA was
+    wrong: the form comes back with an error instead of a PSK menu."""
+    _patch_clienthello(monkeypatch, {49154})
+    FakeSession.reject_certs = {"SELFSIGNED", "FULLCHAIN"}
+    monkeypatch.setattr(
+        "custom_components.localthings.probing.read_credential_hint",
+        lambda host, port=None: CredentialHint(sct=8),
+    )
+
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_HOST: MOCK_HOST}
+    )
+    assert result["step_id"] == "fallback_ca"
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_CA_CERT_PEM: MOCK_CA_CERT_PEM, CONF_CA_KEY_PEM: MOCK_CA_KEY_PEM},
+    )
+    assert result["type"] == FlowResultType.FORM
+    assert result["step_id"] == "fallback_ca"
+    assert result["errors"] == {"base": "ca_refused"}
+
+    FakeSession.reject_certs = {"SELFSIGNED"}
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_CA_CERT_PEM: MOCK_CA_CERT_PEM, CONF_CA_KEY_PEM: MOCK_CA_KEY_PEM},
+    )
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_LEAF_CERT_PEM] == "FULLCHAIN"
 
 
 async def test_unreachable_cloud_gateway_is_reported_separately(
@@ -2242,3 +2277,58 @@ async def test_setup_source_port_matches_the_coordinator_for_a_reconfigured_entr
     assert flow._setup_source_port("10.0.1.99", entry) == DTLS_LOCAL_PORT_BASE + 99
     assert flow._setup_source_port("10.0.1.99") == local_source_port("10.0.1.99", ["10.0.0.99"])
     assert flow._setup_source_port("10.0.0.99") is None
+
+
+@pytest.mark.parametrize(
+    ("alert", "credential_offered"), [("handshake_failure", True), ("protocol_version", False)]
+)
+async def test_a_handshake_failure_to_the_certificate_offers_the_credential_step(
+    hass: HomeAssistant, monkeypatch, fake_dtls, alert, credential_offered
+) -> None:
+    """Issue #1151: a PSK-only TV answered the certificate offer with
+    handshake_failure, no cipher suite in common, and setup stopped on an
+    error instead of offering the pre-shared key. Other refusals still do."""
+    from custom_components.localthings import config_flow
+
+    def _refuse(*args, **kwargs):
+        raise config_flow.HandshakeFailed(f"{MOCK_HOST} refused ({alert})", alert=alert)
+
+    monkeypatch.setattr(config_flow, "_probe_and_validate", _refuse)
+
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_HOST: MOCK_HOST}
+    )
+
+    if credential_offered:
+        assert result["type"] == FlowResultType.MENU
+        assert result["step_id"] == "credential"
+    else:
+        assert result["type"] == FlowResultType.FORM
+        assert result["errors"] == {"base": "handshake_failed"}
+
+
+async def test_every_form_that_shows_a_probe_error_supplies_its_links(
+    hass: HomeAssistant,
+) -> None:
+    """HA replaces the whole message when a placeholder is missing."""
+    from custom_components.localthings import config_flow
+
+    links = {"smartthings_url", "troubleshooting_url"}
+    flow = config_flow.LocalThingsConfigFlow()
+    flow.hass = hass
+    flow.context = {"source": "user"}
+    flow._host = MOCK_HOST
+    entry = MockConfigEntry(domain=DOMAIN, data=ENTRY_DATA)
+    entry.add_to_hass(hass)
+
+    forms = [
+        await flow.async_step_user(),
+        await flow.async_step_fallback_ca(),
+        await flow.async_step_psk_owner(),
+        flow._legacy_token_form(),
+        await entry.start_reconfigure_flow(hass),
+    ]
+    for form in forms:
+        assert form["type"] is FlowResultType.FORM
+        assert links <= set(form["description_placeholders"] or {}), form["step_id"]

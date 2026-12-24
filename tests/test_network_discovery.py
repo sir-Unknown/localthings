@@ -18,7 +18,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC
 from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.localthings import config_flow as cf
 from custom_components.localthings.const import (
@@ -30,10 +30,12 @@ from custom_components.localthings.const import (
     CONF_LEAF_KEY_PEM,
     CONF_MAC,
     CONF_PORT,
+    CONF_SECOND_INTERFACE,
     CONF_SERIAL,
     DOMAIN,
 )
 from custom_components.localthings.coordinator import LocalThingsCoordinator
+from custom_components.localthings.devices import device_info_get
 from custom_components.localthings.registry.identity import (
     WIRELESS_INFO_HREF,
     DeviceIdentity,
@@ -353,6 +355,68 @@ async def test_a_silent_second_interface_leaves_a_reachable_entry_alone(
     reload.assert_not_called()
 
 
+async def test_a_known_second_interface_is_refused_in_standby(
+    hass: HomeAssistant,
+    enable_custom_integrations,
+    network: _Network,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """#1247: a TV in standby answers at neither address, which looked like a
+    lease that moved. The address was proven silent while the TV was up."""
+    monkeypatch.setattr(cf, "_SECOND_INTERFACE_RETRY_S", 0)
+    entry = _entry(hass, **{CONF_MAC: MAC})
+    network.silent.add("10.0.0.77")
+    await _dhcp(hass, _sighting("10.0.0.77"))
+    assert entry.data[CONF_SECOND_INTERFACE] == ["10.0.0.5", "10.0.0.77"]
+
+    network.silent.add("10.0.0.5")
+    result = await _dhcp(hass, _sighting("10.0.0.77"))
+    # It is asked again for a while, and gives up on one that stays silent.
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert result["reason"] == "second_interface"
+    assert entry.data[CONF_HOST] == "10.0.0.5"
+
+    # Any other address is still a lease that moved.
+    network.silent.add("10.0.0.88")
+    await _dhcp(hass, _sighting("10.0.0.88"))
+    assert entry.data[CONF_HOST] == "10.0.0.88"
+
+
+async def test_a_real_move_to_the_second_interface_is_followed_once_it_answers(
+    hass: HomeAssistant,
+    enable_custom_integrations,
+    network: _Network,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Home Assistant doesn't repeat the sighting, so the refusal asks again."""
+    monkeypatch.setattr(cf, "_SECOND_INTERFACE_RETRY_S", 0)
+    entry = _entry(hass, **{CONF_MAC: MAC, CONF_SECOND_INTERFACE: ["10.0.0.5", "10.0.0.77"]})
+    network.silent.update(("10.0.0.5", "10.0.0.77"))
+
+    result = await _dhcp(hass, _sighting("10.0.0.77"))
+    assert result["reason"] == "second_interface"
+    assert entry.data[CONF_HOST] == "10.0.0.5"
+
+    network.silent.discard("10.0.0.77")
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert entry.data[CONF_HOST] == "10.0.0.77"
+
+
+async def test_a_known_second_interface_that_answers_is_followed(
+    hass: HomeAssistant,
+    enable_custom_integrations,
+    network: _Network,
+):
+    entry = _entry(hass, **{CONF_MAC: MAC, CONF_SECOND_INTERFACE: ["10.0.0.5", "10.0.0.77"]})
+    network.silent.add("10.0.0.5")
+
+    await _dhcp(hass, _sighting("10.0.0.77"))
+
+    assert entry.data[CONF_HOST] == "10.0.0.77"
+
+
 async def test_a_lease_that_moved_is_followed_before_the_new_address_answers(
     hass: HomeAssistant,
     enable_custom_integrations,
@@ -617,7 +681,9 @@ async def test_a_poll_records_the_mac_and_publishes_the_connection(
     await hass.async_block_till_done()
 
     assert entry.data[CONF_MAC] == MAC
-    assert coordinator.device_info["connections"] == {(CONNECTION_NETWORK_MAC, MAC)}
+    assert device_info_get(coordinator.device_info, "connections") == {
+        (CONNECTION_NETWORK_MAC, MAC)
+    }
 
 
 async def test_an_entry_seeds_its_connection_before_the_first_poll(
@@ -627,13 +693,15 @@ async def test_an_entry_seeds_its_connection_before_the_first_poll(
     already on the entry has to reach the registry without waiting."""
     coordinator = _coordinator(hass, _entry(hass, **{CONF_MAC: MAC}))
 
-    assert coordinator.device_info["connections"] == {(CONNECTION_NETWORK_MAC, MAC)}
+    assert device_info_get(coordinator.device_info, "connections") == {
+        (CONNECTION_NETWORK_MAC, MAC)
+    }
 
 
 async def test_an_entry_with_no_mac_publishes_no_connection(hass: HomeAssistant):
     coordinator = _coordinator(hass, _entry(hass))
 
-    assert coordinator.device_info["connections"] == set()
+    assert device_info_get(coordinator.device_info, "connections") == set()
 
 
 async def test_an_uncorroborated_appliance_contributes_no_mac(
@@ -661,7 +729,7 @@ async def test_an_uncorroborated_appliance_contributes_no_mac(
 
     assert "keeping the registered identity" in caplog.text
     assert CONF_MAC not in entry.data
-    assert coordinator.device_info["connections"] == set()
+    assert device_info_get(coordinator.device_info, "connections") == set()
 
 
 async def test_an_offline_snapshot_load_still_learns_the_mac(
@@ -697,7 +765,9 @@ async def test_a_board_that_reports_no_mac_keeps_the_one_it_had(
     await hass.async_block_till_done()
 
     assert entry.data[CONF_MAC] == MAC
-    assert coordinator.device_info["connections"] == {(CONNECTION_NETWORK_MAC, MAC)}
+    assert device_info_get(coordinator.device_info, "connections") == {
+        (CONNECTION_NETWORK_MAC, MAC)
+    }
 
 
 def test_the_manifest_asks_only_for_devices_home_assistant_already_knows():

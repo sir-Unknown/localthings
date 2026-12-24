@@ -539,9 +539,13 @@ def test_credential_hint_is_empty_when_doxm_is_unusable(monkeypatch) -> None:
 def test_mixed_credential_bits_suggest_nothing() -> None:
     from custom_components.localthings.probing import CredentialHint
 
-    assert not CredentialHint(sct=9).suggests_psk
-    assert not CredentialHint(sct=0).suggests_psk
+    for sct in (None, 0, 9):
+        assert not CredentialHint(sct=sct).suggests_psk
+        assert not CredentialHint(sct=sct).suggests_certificate
     assert CredentialHint(sct=3).suggests_psk
+    assert CredentialHint(sct=8).suggests_certificate
+    assert not CredentialHint(sct=8).suggests_psk
+    assert not CredentialHint(sct=1).suggests_certificate
 
 
 def _patch_tier(
@@ -551,7 +555,7 @@ def _patch_tier(
     from custom_components.localthings import probing
 
     monkeypatch.setattr(
-        probing, "_discover_advertised_ports", lambda host: (advertised, plaintext_port)
+        probing, "_discover_advertised_ports", lambda host, **_: (advertised, plaintext_port)
     )
     monkeypatch.setattr(probing, "_read_plaintext_identity", lambda host, port: identity)
     monkeypatch.setattr(probing, "_legacy_http_open", lambda host: legacy_http)
@@ -632,7 +636,7 @@ def test_look_falls_back_to_the_range_when_nothing_is_advertised(monkeypatch) ->
 def test_look_skips_the_identity_read_when_no_plaintext_port_answered(monkeypatch) -> None:
     from custom_components.localthings import probing
 
-    monkeypatch.setattr(probing, "_discover_advertised_ports", lambda host: ((), None))
+    monkeypatch.setattr(probing, "_discover_advertised_ports", lambda host, **_: ((), None))
     monkeypatch.setattr(probing, "_legacy_http_open", lambda host: False)
 
     def _never(host, port):
@@ -655,7 +659,7 @@ def test_look_degrades_to_sweep_when_advertised_port_lookup_raises(monkeypatch) 
     None and keep going into tier 2/3, not propagate the exception."""
     from custom_components.localthings import probing
 
-    def _raise(host):
+    def _raise(host, **_):
         raise ImportError("No module named 'smartthings_local.protocol.ocf_discovery'")
 
     monkeypatch.setattr(probing, "_discover_advertised_ports", _raise)
@@ -684,7 +688,7 @@ def test_look_degrades_when_plaintext_identity_read_raises(monkeypatch) -> None:
     def _raise(host, port):
         raise ImportError("No module named 'smartthings_local.protocol.ocf_discovery'")
 
-    monkeypatch.setattr(probing, "_discover_advertised_ports", lambda host: ((49154,), 5683))
+    monkeypatch.setattr(probing, "_discover_advertised_ports", lambda host, **_: ((49154,), 5683))
     monkeypatch.setattr(probing, "_read_plaintext_identity", _raise)
     monkeypatch.setattr(probing, "_legacy_http_open", lambda host: False)
     monkeypatch.setattr(probing, "_clienthello_scan", lambda host, ports, preferred=None: [49154])
@@ -990,6 +994,12 @@ def test_ocf_responders_is_empty_for_an_unresolvable_host(monkeypatch) -> None:
     assert probing._ocf_responders("nowhere.lan") == ()
 
 
+# The autouse conftest fixture replaces probing.moved_secure_port per test.
+from custom_components.localthings import probing as _probing  # noqa: E402
+
+_REAL_MOVED_SECURE_PORT = _probing.moved_secure_port
+
+
 def _silent_conventional_ports(monkeypatch, sweeps: list) -> None:
     """Nothing answers 5683/49153; record every sweep instead of running it."""
     from custom_components.localthings import probing
@@ -1003,7 +1013,7 @@ def _silent_conventional_ports(monkeypatch, sweeps: list) -> None:
     monkeypatch.setattr(probing, "_HOST_UP_SINCE", {})
     monkeypatch.setattr(probing, "_SWEPT_FOR_STALE_PORT", {})
 
-    def _sweep(host):
+    def _sweep(host, cancel=None):
         sweeps.append(host)
 
     monkeypatch.setattr(probing, "_sweep_plaintext_port", _sweep)
@@ -1034,8 +1044,45 @@ def test_sweep_runs_only_when_the_device_is_up_and_its_port_moved(
     monkeypatch.setattr(probing, "_host_answers_tcp", lambda host: tcp_answers)
     monkeypatch.setattr(probing, "_stack_ready", lambda host, now: True)
 
-    assert probing._discover_advertised_ports("10.0.0.1", stale_port=stale_port) == ((), None)
+    if stale_port is None:
+        assert probing._discover_advertised_ports("10.0.0.1", sweep=True) == ((), None)
+    else:
+        assert probing.sweep_for_moved_port("10.0.0.1", stale_port) is None
     assert len(sweeps) == expected_sweeps
+
+
+def test_a_reconnect_lookup_never_sweeps_inline(monkeypatch) -> None:
+    """The lookup runs under the session lock; it only reports that nothing
+    answered, and the coordinator sweeps off the lock."""
+    from custom_components.localthings import probing
+
+    sweeps: list = []
+    _silent_conventional_ports(monkeypatch, sweeps)
+    monkeypatch.setattr(probing, "_udp_port_refused", lambda host, port: True)
+    monkeypatch.setattr(probing, "_host_answers_tcp", lambda host: True)
+    silent: list = []
+
+    moved = _REAL_MOVED_SECURE_PORT("10.0.0.1", 40294, on_silent=lambda: silent.append(1))
+    assert moved is None
+    assert sweeps == []
+    assert silent == [1]
+
+
+def test_a_cancelled_sweep_is_not_a_failed_sweep(monkeypatch) -> None:
+    import threading
+
+    from custom_components.localthings import probing
+
+    sweeps: list = []
+    _silent_conventional_ports(monkeypatch, sweeps)
+    monkeypatch.setattr(probing, "_udp_port_refused", lambda host, port: True)
+    monkeypatch.setattr(probing, "_stack_ready", lambda host, now: True)
+    cancel = threading.Event()
+    cancel.set()
+
+    assert probing.sweep_for_moved_port("10.0.0.1", 40294, cancel) is None
+    assert sweeps == ["10.0.0.1"]
+    assert probing._SWEEP_FAILURES == {}
 
 
 def test_udp_port_refused_tells_a_closed_port_from_a_bound_one(monkeypatch, socket_enabled) -> None:
@@ -1084,9 +1131,9 @@ def test_setup_sweeps_again_after_reconnects_gave_up(monkeypatch) -> None:
     monkeypatch.setattr(probing, "_host_answers_tcp", lambda host: True)
     monkeypatch.setattr(probing, "_SWEEP_FAILURES", {"10.0.0.1": (5, 0.0)})
 
-    probing._discover_advertised_ports("10.0.0.1", stale_port=40294)
+    probing.sweep_for_moved_port("10.0.0.1", 40294)
     assert sweeps == []
-    probing._discover_advertised_ports("10.0.0.1")
+    probing._discover_advertised_ports("10.0.0.1", sweep=True)
     assert sweeps == ["10.0.0.1"]
 
 
@@ -1102,7 +1149,7 @@ def test_a_find_the_device_never_connects_on_backs_off(monkeypatch, caplog) -> N
     # Stored ports refused, OCF stack (5683) bound: the device is up.
     monkeypatch.setattr(probing, "_udp_port_refused", lambda host, port: port != 5683)
 
-    def _sweep(host):
+    def _sweep(host, cancel=None):
         sweeps.append(host)
         return 45534
 
@@ -1110,20 +1157,20 @@ def test_a_find_the_device_never_connects_on_backs_off(monkeypatch, caplog) -> N
     clock = [1000.0]
     monkeypatch.setattr(probing.time, "monotonic", lambda: clock[0])
 
-    probing._discover_advertised_ports("10.0.0.1", stale_port=55954)
+    probing.sweep_for_moved_port("10.0.0.1", 55954)
     probing._SWEPT_PLAINTEXT_PORTS.clear()  # the remembered port went silent too
-    probing._discover_advertised_ports("10.0.0.1", stale_port=55954)
+    probing.sweep_for_moved_port("10.0.0.1", 55954)
     assert sweeps == ["10.0.0.1", "10.0.0.1"]
     assert "found 45534 again, but the device did not connect (1/5)" in caplog.text
 
     clock[0] += 299.0
-    probing._discover_advertised_ports("10.0.0.1", stale_port=55954)
+    probing.sweep_for_moved_port("10.0.0.1", 55954)
     assert len(sweeps) == 2  # backed off
 
     # A connection on the find replaced the stored port: a later power cycle
     # is a fresh start.
     clock[0] += 10_000.0
-    probing._discover_advertised_ports("10.0.0.1", stale_port=52888)
+    probing.sweep_for_moved_port("10.0.0.1", 52888)
     assert len(sweeps) == 3
     assert probing._SWEEP_FAILURES == {}
 

@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 from smartthings_local.errors import SessionClosedError, SessionError
 
 from custom_components.localthings.announce import async_watch_alive
@@ -106,6 +106,7 @@ async def test_an_announcing_tv_that_reads_dark_is_looked_at_once(
 
     async def _look() -> None:
         await release.wait()
+        coordinator._failed_cycles = 0  # the TV answered
 
     with (
         patch.object(coordinator, "async_refresh", AsyncMock(side_effect=_look)) as look,
@@ -234,7 +235,7 @@ async def test_a_dark_tv_is_polled_less_often_once_it_announces_itself(
     assert coordinator.update_interval.total_seconds() == 30
 
 
-@pytest.mark.parametrize("family", ["soundbar", "monitor", "washer"])
+@pytest.mark.parametrize("family", ["soundbar", "monitor", "projector", "washer"])
 async def test_a_dark_device_outside_the_tv_family_keeps_the_summary_interval(
     hass: HomeAssistant, ssdp, family: str
 ) -> None:

@@ -14,12 +14,14 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
+from typing import Any
 
 import cbor2
 from smartthings_local.ocf.observe_refresh import ObserveRefreshTask
 from smartthings_local.ocf.state_cache import StateCache
+from smartthings_local.protocol.dtls_session import ObserveDelivery
 
 from .registry.batch import is_stub_rep
 from .registry.capabilities.common import merge_options_field
@@ -33,9 +35,17 @@ REFRESH_JOIN_TIMEOUT_S = 5.0
 
 MODE_OBSERVE = "observe"
 MODE_POLL = "poll"
+# The family's pushed_hrefs held on the live session; polling is unchanged.
+MODE_PARTIAL = "partial"
 
 DEFAULT_SETTLE_S = 4.0
+# Partial mode: the shortest gap between two registrations of one href again
+# after a missed push, so a field that changes unpushed cannot register it
+# every poll.
+PARTIAL_REHOLD_S = 300.0
 GRACE_PERIOD_S = 15.0
+# Fields every rep carries, which say nothing about the resource's state.
+_META_FIELDS = frozenset({"rt", "if", "href"})
 
 _OPTIONS_FIELD = "x.com.samsung.da.options"
 
@@ -77,7 +87,8 @@ SUCCESS_FRACTION = 0.8
 STALE_SWEEPS_TO_FALLBACK = 2
 
 
-_ALARM_ITEMS_FIELD = "x.com.samsung.da.items"
+_ITEMS_FIELD = "x.com.samsung.da.items"
+_ITEM_ID_FIELD = "x.com.samsung.da.id"
 _ALARM_TIME_FIELD = "x.com.samsung.da.triggeredTime"
 
 
@@ -85,18 +96,22 @@ def _without_alarm_times(rep: dict) -> dict:
     """An alarms rep without its items' triggeredTime. An 8-unit MIM-H04N kit
     re-stamps it every few seconds with no alarm change, so every sweep read
     as a missed notify and forced a full hot/warm sub-poll each cycle."""
-    items = rep.get(_ALARM_ITEMS_FIELD)
+    items = rep.get(_ITEMS_FIELD)
     if not isinstance(items, list):
         return rep
     return {
         **rep,
-        _ALARM_ITEMS_FIELD: [
+        _ITEMS_FIELD: [
             {k: v for k, v in item.items() if k != _ALARM_TIME_FIELD}
             if isinstance(item, dict)
             else item
             for item in items
         ],
     }
+
+
+def _segments(href: str) -> list[str]:
+    return [seg for seg in href.split("/") if seg]
 
 
 def _is_alarms_href(href: str) -> bool:
@@ -119,6 +134,28 @@ def _is_alarms_href(href: str) -> bool:
     return head.endswith("/alarms/vs")
 
 
+def _scalar_fields(rep: dict) -> dict[tuple[str, ...], Any]:
+    """`rep`'s plain, non-blank values by path, with items[] rows keyed by
+    their id. Numbers compare as numbers: boards mix "22" and 22.0."""
+    fields: dict[tuple[str, ...], Any] = {}
+
+    def _add(path: tuple[str, ...], values: dict) -> None:
+        for name, value in values.items():
+            if value == "" or not isinstance(value, (str, int, float)):
+                continue
+            try:
+                fields[(*path, name)] = float(value)
+            except ValueError:
+                fields[(*path, name)] = value
+
+    _add((), rep)
+    rows = rep.get(_ITEMS_FIELD)
+    for row in rows if isinstance(rows, list) else ():
+        if isinstance(row, dict) and _ITEM_ID_FIELD in row:
+            _add((_ITEMS_FIELD, str(row[_ITEM_ID_FIELD])), row)
+    return fields
+
+
 class ObserveManager:
     """Per-device observe-mode state: mode, write-settle guard, and (later)
     subscription/staleness tracking. Pure sync logic — safe to call from
@@ -132,10 +169,34 @@ class ObserveManager:
         self.last_mode_change_ts = time.monotonic()
         self.last_mode_change_wall = time.time()
         self._settle_until: dict[str, float] = {}
+        # Per settling href, the values each written field may still echo, for
+        # writes armed with `prior` and `written`. Guarded by _settle_lock.
+        self._settle_echoes: dict[str, dict[tuple[str, ...], set]] = {}
+        # When the write that armed each window was acknowledged; absent until
+        # then. Guarded by _settle_lock.
+        self._settle_acked: dict[str, float] = {}
         self._settle_lock = threading.Lock()
         self._cache_lock = threading.Lock()
+        # Per href, when a push last carried each field, so a read that
+        # started before then can't apply its older value over it (issue
+        # #1091). Per field because a push can be partial (#579). Guarded by
+        # _cache_lock.
+        self._pushed_at: dict[str, dict[str, float]] = {}
         self.subscribed_hrefs: set[str] = set()
+        # Partial mode: the relations held on _partial_session; see
+        # enter_partial_mode.
+        self.partial_hrefs: frozenset[str] = frozenset()
+        self._partial_session: Any = None
+        # Per held href, the fields whose changes it pushes.
+        self._partial_fields: dict[str, frozenset[str]] = {}
+        # Held hrefs a read found changed without a push (another observer
+        # replaced the relation), and when each was last registered again.
+        self._partial_missed: set[str] = set()
+        self._partial_reheld_at: dict[str, float] = {}
         self._notified: set[str] = set()
+        # Whether the appliance has pushed a change since the last subscribe
+        # burst, not only replied to it. Guarded by _notify_cond.
+        self._pushes = False
         # Per subscribed href, how many sweeps in a row found it stale; see
         # log_sweep_discrepancies. Guarded by _notify_cond like fallback_hrefs.
         self._stale_sweeps: dict[str, int] = {}
@@ -146,7 +207,8 @@ class ObserveManager:
         self._notify_cond = threading.Condition()
         # Idle while polling, except after downgrade_to_poll (every href
         # that was subscribed). While in observe mode this is the set of
-        # subscribed hrefs that have not yet notified (issue #92), plus any
+        # subscribed hrefs that have not yet notified (issue #92), or all of
+        # them until the appliance pushes a first change, plus any
         # the sweep keeps finding stale (issue #507) -- they stay on the
         # hot/warm sub-poll cadence. on_notification discards an href once
         # it pushes, so a late notify self-corrects.
@@ -184,7 +246,11 @@ class ObserveManager:
         """Whether this coordinator holds, or is setting up, a relation on
         `href` -- one an unsubscribe of the path would also retire."""
         with self._notify_cond:
-            return href in self.subscribed_hrefs or href in self._attempting
+            return (
+                href in self.subscribed_hrefs
+                or href in self._attempting
+                or href in self.partial_hrefs
+            )
 
     def set_on_applied(self, callback: Callable[[str, dict, str], None]) -> None:
         """Hook run after every accepted rep, on the applying thread.
@@ -196,12 +262,67 @@ class ObserveManager:
         """
         self._on_applied = callback
 
-    def mark_write_pending(self, href: str, settle_s: float = DEFAULT_SETTLE_S) -> float:
-        """Arm the settle window; returns its deadline."""
+    def mark_write_pending(
+        self,
+        href: str,
+        settle_s: float = DEFAULT_SETTLE_S,
+        *,
+        prior: dict | None = None,
+        written: dict | None = None,
+    ) -> float:
+        """Arm the settle window; returns its deadline.
+
+        With `written` (the body sent) and `prior` (the rep it replaced), an
+        update where a written field holds neither value ends the window: no
+        echo of this write reads that way, so it was changed at the appliance
+        (#1230). That counts only from write_acknowledged on: before it, the
+        value may be an older one the cache never saw. A write armed without
+        them keeps the whole window."""
+        now = time.monotonic()
         with self._settle_lock:
-            deadline = time.monotonic() + settle_s
+            self._settle_acked.pop(href, None)
+            open_until = self._settle_until.get(href)
+            settling = open_until is not None and now < open_until
+            known = self._settle_echoes.pop(href, None)
+            if written is not None and (known is not None or not settling):
+                # Values from writes still settling can echo late as well.
+                echoes = known if known is not None and settling else {}
+                before = _scalar_fields(prior or {})
+                for name, value in _scalar_fields(written).items():
+                    if name in before:
+                        echoes.setdefault(name, set()).update((before[name], value))
+                self._settle_echoes[href] = echoes
+            deadline = now + settle_s
             self._settle_until[href] = deadline
             return deadline
+
+    def write_acknowledged(self, href: str, armed: float) -> None:
+        """The write that armed the window ending at `armed` has landed. A
+        newer write's window still waits for its own."""
+        with self._settle_lock:
+            if self._settle_until.get(href) == armed:
+                self._settle_acked[href] = time.monotonic()
+
+    def _changed_at_appliance(self, href: str, rep: dict, read_since: float | None) -> bool:
+        """Whether `rep` holds a value no echo of the settling writes could;
+        ends the window if so. A value from before the acknowledgement is one
+        the write replaced, so it is remembered as an echo instead."""
+        with self._settle_lock:
+            echoes = self._settle_echoes.get(href)
+            if not echoes:
+                return False
+            fields = _scalar_fields(rep)
+            acked = self._settle_acked.get(href)
+            if acked is None or (read_since is not None and read_since < acked):
+                for f, seen in echoes.items():
+                    if f in fields:
+                        seen.add(fields[f])
+                return False
+            if not any(f in fields and fields[f] not in seen for f, seen in echoes.items()):
+                return False
+            self._settle_until.pop(href, None)
+            del self._settle_echoes[href]
+            return True
 
     def settle_deadline(self, href: str) -> float | None:
         with self._settle_lock:
@@ -215,6 +336,7 @@ class ObserveManager:
                 return
             if previous is None or previous <= time.monotonic():
                 self._settle_until.pop(href, None)
+                self._settle_echoes.pop(href, None)
             else:
                 self._settle_until[href] = previous
 
@@ -225,11 +347,17 @@ class ObserveManager:
                 return False
             if time.monotonic() >= until:
                 del self._settle_until[href]
+                self._settle_echoes.pop(href, None)
                 return False
             return True
 
-    def apply(self, href: str, rep: dict, source: str) -> bool:
+    def apply(self, href: str, rep: dict, source: str, *, read_since: float | None = None) -> bool:
         """Gate a StateCache.apply_rep call through the write-settle guard.
+
+        `read_since` is when the read that returned `rep` started. A field a
+        notify has carried since then is newer than the read's, so it is left
+        out and the rest applied: a door closed mid-sweep otherwise read open
+        again until the next sweep (issue #1091).
 
         Merges the incoming rep onto whatever's already cached for this
         href rather than handing it to StateCache.apply_rep verbatim --
@@ -280,11 +408,36 @@ class ObserveManager:
         happened to expire, i.e. the exact symptom this guard exists to
         prevent, just relocated to whichever write loses the race.
         """
-        if source != "optimistic" and self._is_settling(href):
+        if (
+            source != "optimistic"
+            and self._is_settling(href)
+            and not self._changed_at_appliance(href, rep, read_since)
+        ):
             self.log.debug("dropping %s update for %s (settling)", source, href)
             return False
         with self._cache_lock:
+            if read_since is not None:
+                unpushed = self._unpushed(href, rep, read_since)
+                if unpushed is None:
+                    self.log.debug(
+                        "dropping %s update for %s (pushed during the read)", source, href
+                    )
+                    return False
+                rep = unpushed
+            if source == "observe":
+                now = time.monotonic()
+                pushed = self._pushed_at.setdefault(href, {})
+                for field_name in rep:
+                    pushed[field_name] = now
             prior = self.cache.get(href) or {}
+            # Only held hrefs have pushed fields: every other apply skips the
+            # comparison.
+            fields = self._partial_fields.get(href)
+            unpushed = (
+                bool(fields)
+                and source not in ("observe", "optimistic")
+                and bool(fields & set(_rep_diff(prior, rep)))
+            )
             # A stub ({"href"} only, as a /device/0 sweep sends on some
             # fridges) carries no alarm state, so it mustn't wipe the items a
             # sub-poll filled in.
@@ -303,6 +456,11 @@ class ObserveManager:
                     prior[_OPTIONS_FIELD], rep[_OPTIONS_FIELD]
                 )
             changed = self.cache.apply_rep(href, merged, source=source)
+        if unpushed:
+            # A mark left by a session dropped meanwhile is cleared when the
+            # next one is held.
+            with self._notify_cond:
+                self._partial_missed.add(href)
         # Outside the cache lock -- the hook takes locks of its own and
         # never reads the cache back. `source` is passed along rather than
         # filtered here: which sources are worth acting on is the hook's
@@ -311,9 +469,19 @@ class ObserveManager:
             self._on_applied(href, merged, source)
         return changed
 
-    def on_notification(self, href: str, payload: bytes) -> None:
-        """Wired as DtlsCoapSession.on_notification. Runs on the DTLS
-        reader thread — must not touch asyncio."""
+    def on_delivery(self, delivery: ObserveDelivery) -> None:
+        """Wired as DtlsCoapSession.on_observe_delivery."""
+        self.on_notification(delivery.href, delivery.payload, registration=delivery.registration)
+
+    def on_notification(self, href: str, payload: bytes, *, registration: bool = False) -> None:
+        """Runs on the DTLS reader thread — must not touch asyncio.
+
+        `registration` marks the reply to the subscription itself. It counts
+        toward entering observe mode, but doesn't show that the appliance
+        pushes: a range with no internet access answered every subscription
+        and then pushed nothing. So replies take hrefs off fallback only once
+        some href has pushed a change.
+        """
         try:
             rep = cbor2.loads(payload)
         except Exception as e:
@@ -329,7 +497,9 @@ class ObserveManager:
                 else:
                     tap.dropped += 1
                 isolated = tap.isolate and not (
-                    href in self.subscribed_hrefs or href in self._attempting
+                    href in self.subscribed_hrefs
+                    or href in self._attempting
+                    or href in self.partial_hrefs
                 )
         if isolated or not isinstance(rep, dict):
             return
@@ -337,13 +507,28 @@ class ObserveManager:
             return
         with self._notify_cond:
             self._notified.add(href)
-            # Snapshot in enter_observe_mode is at the 80% quorum, not the
-            # full grace period -- a late first push (blockwise refetch)
-            # must drop the href so we don't keep GET-polling a live one.
-            self.fallback_hrefs.discard(href)
-            self._stale_sweeps.pop(href, None)
+            if not registration:
+                # The push came after a read that found the change first. A
+                # registration reply is no push, so it leaves the mark.
+                self._partial_missed.discard(href)
+            if not registration and not self._pushes:
+                self._pushes = True
+                # The replies so far count from now on, except where the sweep
+                # has already shown that push misses changes.
+                self.fallback_hrefs = {
+                    h
+                    for h in self.fallback_hrefs
+                    if h not in self._notified
+                    or self._stale_sweeps.get(h, 0) >= STALE_SWEEPS_TO_FALLBACK
+                }
+            if self._pushes:
+                # Snapshot in enter_observe_mode is at the 80% quorum, not the
+                # full grace period -- a late first push (blockwise refetch)
+                # must drop the href so we don't keep GET-polling a live one.
+                self.fallback_hrefs.discard(href)
+                self._stale_sweeps.pop(href, None)
             self._notify_cond.notify_all()
-        self.log.debug("observe notify: %s", href)
+        self.log.debug("observe %s: %s", "subscribed" if registration else "notify", href)
         self.apply(href, rep, source="observe")
 
     def _resource_type_mismatch(self, href: str, rep: dict) -> bool:
@@ -383,6 +568,7 @@ class ObserveManager:
         """
         with self._notify_cond:
             self._notified.clear()
+            self._pushes = False
             self._attempting = set(hrefs)
         subscribed: set[str] = set()
         for href in hrefs:
@@ -440,7 +626,7 @@ class ObserveManager:
         # Same lock as on_notification's discard so a notify in this window
         # cannot land on a set object that is about to be replaced.
         with self._notify_cond:
-            self.fallback_hrefs = set(subscribed) - self._notified
+            self.fallback_hrefs = set(subscribed) - (self._notified if self._pushes else set())
             self._stale_sweeps.clear()
             self._attempting = set()
         self._set_mode(MODE_OBSERVE)
@@ -480,14 +666,111 @@ class ObserveManager:
         self.abandon_observe_attempt()
         return False
 
+    def enter_partial_mode(self, session, hrefs: Mapping[str, Collection[str]]) -> set[str]:
+        """OBSERVE `hrefs` (href -> the fields whose changes it pushes) on
+        `session` once, outside observe mode; returns the ones held. Blocking.
+        Polling goes on unchanged; a push only lands sooner. A session already
+        tried is left as it is, refusals included, except that the relations
+        are registered again after a read finds a pushed field changed without
+        a push (see _rehold_missed). The relations last until drop_partial:
+        the session's close sends their deregisters."""
+        if session is self._partial_session:
+            self._rehold_missed(session)
+            return set(self.partial_hrefs)
+        if not hrefs or not getattr(session, "supports_observe", False):
+            return set()
+        self._partial_session = session
+        held: set[str] = set()
+        for href in hrefs:
+            try:
+                session.subscribe(_segments(href))
+            except Exception as e:
+                self.log.debug("subscribe %s failed: %s", href, e)
+            else:
+                held.add(href)
+        with self._notify_cond:
+            self._partial_fields = {href: frozenset(hrefs[href]) for href in held}
+            self.partial_hrefs = frozenset(held)
+            self._partial_missed.clear()
+            self._partial_reheld_at.clear()
+        if held:
+            self._set_mode(MODE_PARTIAL)
+        return held
+
+    def _rehold_missed(self, session) -> None:
+        """Register every held href again once a read found a pushed field
+        changed unpushed: another observer (the SmartThings cloud
+        reconnecting) replaced ours. All of them, since an href with no
+        pushed fields is never found missed. At most once per
+        PARTIAL_REHOLD_S per missed href. Blocking."""
+        now = time.monotonic()
+        with self._notify_cond:
+            due = sorted(
+                href
+                for href in self._partial_missed
+                if href not in self._partial_reheld_at
+                or now - self._partial_reheld_at[href] >= PARTIAL_REHOLD_S
+            )
+            if not due:
+                return
+            hrefs = sorted(self.partial_hrefs)
+            self._partial_missed.clear()
+            for href in hrefs:
+                self._partial_reheld_at[href] = now
+        self.log.debug(
+            "no push for a change on %s; observing %s again", ", ".join(due), ", ".join(hrefs)
+        )
+        try:
+            session.refresh_observes([_segments(href) for href in hrefs])
+        except Exception as e:
+            self.log.debug("observing %s again failed: %s", ", ".join(hrefs), e)
+
+    def leave_partial_mode(self) -> None:
+        """Deregister the partial relations on their still-open session.
+        Blocking."""
+        session = self._partial_session
+        for href in sorted(self.partial_hrefs):
+            try:
+                session.unsubscribe(_segments(href))
+            except Exception as e:
+                self.log.debug("unsubscribe %s failed: %s", href, e)
+        self.drop_partial()
+
+    def drop_partial(self) -> None:
+        """Forget the partial relations; their session has closed."""
+        with self._notify_cond:
+            self.partial_hrefs = frozenset()
+            self._partial_fields = {}
+        self._partial_session = None
+        if self.mode == MODE_PARTIAL:
+            self._set_mode(MODE_POLL)
+
     def _set_mode(self, mode: str) -> None:
         if mode != self.mode:
-            self.log.info("observe-mode transition: %s -> %s", self.mode, mode)
+            # Partial mode follows every TV session, so its transitions are routine.
+            level = logging.DEBUG if MODE_PARTIAL in (mode, self.mode) else logging.INFO
+            self.log.log(level, "observe-mode transition: %s -> %s", self.mode, mode)
             self.mode = mode
             self.last_mode_change_ts = time.monotonic()
             self.last_mode_change_wall = time.time()
 
-    def log_sweep_discrepancies(self, sweep_resources: dict[str, dict]) -> bool:
+    def _unpushed(self, href: str, rep: dict, since: float) -> dict | None:
+        """`rep` without the fields a push has carried since `since`, or None
+        when that leaves no state to apply. Call under _cache_lock."""
+        pushed = self._pushed_at.get(href)
+        fresh = {f for f, at in pushed.items() if at >= since} if pushed else set()
+        if not fresh:
+            return rep
+        # Always a whole snapshot (see apply), so part of one would clear
+        # the alarms the push left out.
+        if _is_alarms_href(href):
+            return None
+        rest = {f: v for f, v in rep.items() if f not in fresh}
+        return rest if set(rest) - _META_FIELDS else None
+
+    def log_sweep_discrepancies(
+        self, sweep_resources: dict[str, dict], read_since: float | None = None
+    ) -> bool:
         """Log any subscribed href where the safety-net sweep disagrees
         with the cache, on fields present in both reps (see `_rep_diff`
         for why only shared fields count). Returns True if any
@@ -533,6 +816,12 @@ class ObserveManager:
             if cached is None:
                 continue
             swept = sweep_resources[href]
+            if read_since is not None:
+                # Fields pushed during the sweep are newer; see apply().
+                with self._cache_lock:
+                    swept = self._unpushed(href, swept, read_since)
+                if swept is None:
+                    continue
             if _is_alarms_href(href):
                 cached, swept = _without_alarm_times(cached), _without_alarm_times(swept)
             diff = _rep_diff(cached, swept)

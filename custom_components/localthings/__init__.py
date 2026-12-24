@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import inspect
 import logging
 import re
-from typing import Any
 
 from homeassistant import const as ha_const
 from homeassistant.config_entries import ConfigEntry
@@ -19,7 +17,7 @@ from homeassistant.helpers.typing import ConfigType
 
 from . import audio_notify, camera_dash
 from .announce import async_watch_alive
-from .cleanup import async_delete_removed_issues, async_notify_removed, async_reconcile_entities
+from .cleanup import async_delete_entry_issues, async_notify_removed, async_reconcile_entities
 from .const import CONF_DEVICE_TYPE, CONF_HOST, CONF_PORT, CONF_SERIAL, DOMAIN, PLATFORMS
 from .coordinator import (
     LocalThingsCoordinator,
@@ -39,12 +37,10 @@ _LOGGER = logging.getLogger(__name__)
 # UnitOfDensity is the non-deprecated home for this value from whichever HA
 # release introduces it; CONCENTRATION_MICROGRAMS_PER_CUBIC_METER logs a
 # removal warning (2027.8) on those releases every time it's accessed.
-# hacs.json's floor (2025.1.0) predates UnitOfDensity existing at all, so
+# hacs.json's floor (2025.12) predates UnitOfDensity existing at all, so
 # this is a runtime getattr rather than a static import ty could only ever
-# resolve against one HA generation -- see _relabel_particulate_statistics'
-# own new_unit_class feature-detection below for the same pattern. The
-# getattr short-circuits before the deprecated name is ever touched on a
-# release new enough to have UnitOfDensity.
+# resolve against one HA generation. The getattr short-circuits before the
+# deprecated name is ever touched on a release that has UnitOfDensity.
 _unit_of_density = getattr(ha_const, "UnitOfDensity", None)
 PARTICULATE_UNIT = (
     _unit_of_density.MICROGRAMS_PER_CUBIC_METER
@@ -175,15 +171,10 @@ def _relabel_particulate_statistics(hass: HomeAssistant, entry: ConfigEntry) -> 
         async_update_statistics_metadata,
     )
 
-    kwargs: dict[str, Any] = {"new_unit_of_measurement": PARTICULATE_UNIT}
-    # `new_unit_class` only exists from HA 2025.11; hacs.json still supports
-    # 2025.1, where passing it is a TypeError -- which would propagate out of
-    # async_migrate_entry and fail the whole entry. Where it is supported it
-    # must be named, since omitting it is deprecated from HA 2026.11. µg/m³
-    # has a converter, so the value is 'concentration' rather than None.
-    if "new_unit_class" in inspect.signature(async_update_statistics_metadata).parameters:
-        converter = STATISTIC_UNIT_TO_UNIT_CONVERTER.get(PARTICULATE_UNIT)
-        kwargs["new_unit_class"] = converter.UNIT_CLASS if converter is not None else None
+    # Named because omitting it is deprecated from HA 2026.11. µg/m³ has a
+    # converter, so the value is 'concentration' rather than None.
+    converter = STATISTIC_UNIT_TO_UNIT_CONVERTER.get(PARTICULATE_UNIT)
+    unit_class = converter.UNIT_CLASS if converter is not None else None
 
     ent_reg = er.async_get(hass)
     for registry_entry in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
@@ -193,7 +184,12 @@ def _relabel_particulate_statistics(hass: HomeAssistant, entry: ConfigEntry) -> 
             continue
         _LOGGER.debug("relabelling statistics unit for %s", registry_entry.entity_id)
         try:
-            async_update_statistics_metadata(hass, registry_entry.entity_id, **kwargs)
+            async_update_statistics_metadata(
+                hass,
+                registry_entry.entity_id,
+                new_unit_class=unit_class,
+                new_unit_of_measurement=PARTICULATE_UNIT,
+            )
         except Exception:
             # Relabelling is a convenience: without it the user gets Home
             # Assistant's own units_changed repair, which is where they were
@@ -354,8 +350,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # toggle not working. Every other option (CONF_LEARN_MODES,
     # CONF_BYPASS_REMOTE_CONTROL, ...) is read live on its own next use and
     # has no comparable standing state to refresh, so this listener exists
-    # for cloud courses and the subdevice choice, which reloads, rather than
-    # as a general options-changed hook. Must be a coroutine function -- HA wraps
+    # for cloud courses, the subdevice choice, which reloads, and the TV's
+    # held push relations (CONF_PUSH_INPUT_CHANGES), rather than as a general
+    # options-changed hook. Must be a coroutine function -- HA wraps
     # whatever an update listener returns in async_create_task, which raises
     # on a plain callback's None.
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
@@ -390,6 +387,7 @@ async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> Non
     else:
         # Ends a camera this TV is casting; the views refuse it from now on.
         await coordinator.playback.async_close()
+    await coordinator.async_release_pushed_hrefs()
     coordinator._on_cloud_courses_changed()
 
 
@@ -427,8 +425,8 @@ async def async_remove_config_entry_device(
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Delete the discovery snapshot (issue #295) and remembered modeSpecs
-    (#600) this entry accumulated.
+    """Delete the discovery snapshot (issue #295), remembered modeSpecs (#600)
+    and Repairs this entry accumulated.
 
     Nothing else would: the store is keyed on entry_id, so re-adding the same
     appliance mints a new one and the old file would linger in .storage
@@ -437,7 +435,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     await snapshot_store(hass, entry).async_remove()
     await mode_spec_store(hass, entry).async_remove()
     await last_state_store(hass, entry).async_remove()
-    async_delete_removed_issues(hass, entry)
+    async_delete_entry_issues(hass, entry)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

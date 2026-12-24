@@ -381,6 +381,15 @@ def _legacy_cumulative_power_kwh(v):
         n = float(v)
     except (TypeError, ValueError):
         return None
+    # The firmware stores the counter in a signed 32-bit int, so past
+    # 2**31-1 centiwatt-hours (~21,475 kWh) it wraps negative (#1109: raw
+    # -1306387296 is 2988580000, matching the SmartThings app). Read it back as
+    # unsigned. -1 is the "no meter" sentinel (#569) and stays unknown, as do
+    # fractions, which no counter produces. Past 2**32 the counter rolls over
+    # to a small positive value, which total_increasing books as a meter reset,
+    # so the statistics keep adding up.
+    if n.is_integer() and -(2**31) <= n < -1:
+        n += 2**32
     # 0 or less reads as unknown, same as common.lifetime_wh_to_kwh.
     return round(n / 100000.0, 2) if n > 0 else None
 
@@ -556,10 +565,38 @@ def _preset_options(code, rep):
     return option_write("Comode", code)
 
 
+def _power_off_refusal(resources):
+    """Why a cleaning cycle can't start now, or None with the AC switched off."""
+    power = (resources.get(HREF_POWER) or {}).get("value")
+    vendor_power = (resources.get(HREF_POWER_VS) or {}).get("x.com.samsung.da.power")
+
+    is_on = power is True or vendor_power == "On"
+    is_off = power is False or vendor_power == "Off"
+
+    # The two resources can update at different times after a power command.
+    if is_on and is_off:
+        return "cleaning_power_updating"
+
+    if is_on:
+        return "cleaning_requires_off"
+
+    if not is_off:
+        return "cleaning_power_unknown"
+
+    return None
+
+
+def _validate_freeze_wash_start(payload, rep, resources):
+    """Require an idle cleaning cycle and a powered-off AC."""
+    if _option_token(rep, "SmartCoolClean") != "Off":
+        return "freeze_wash_not_idle"
+    return _power_off_refusal(resources)
+
+
 def _odor_controller_active(rep):
     """Odor-controller self-clean on/off, from the `SmartCoolClean_<On/Off>`
     option token (matches the SmartThings cloud's airConditionerOdorController
-    State field). Read-only: no confirmed write path."""
+    State field). Starting a cycle uses a separate button."""
     tok = _option_token(rep, "SmartCoolClean")
     if tok is None:
         return None
@@ -730,6 +767,7 @@ CLIMATE = Capability(
             rep_fn=_first_mode,
             write_fn=_climate_write,
             confirm_on_refusal=True,
+            settle_yields_to_change=True,
         ),
         # Purification/Ventilation/SmartVentilation mode select (PR #316) --
         # _is_ventilation_mode_device gates this to devices using that
@@ -966,6 +1004,17 @@ CLIMATE = Capability(
         ),
         # Odor-controller ("Smart Cool Clean") state + progress -- see
         # _odor_controller_active's docstring.
+        # Start confirmed on ARA-WW-TP1-22-COMMON (#1129).
+        # Token-based detection on other boards remains unverified.
+        ButtonDesc(
+            key="freeze_wash_start",
+            field="",
+            payload="On",
+            icon="mdi:snowflake",
+            exists_fn=_has_option_token_any_board("SmartCoolClean"),
+            validate_fn=_validate_freeze_wash_start,
+            write_fn=_option_switch_write("SmartCoolClean"),
+        ),
         BinarySensorDesc(
             key="odor_controller_active",
             rep_fn=_odor_controller_active,
@@ -1014,6 +1063,11 @@ AIR_PURIFY = Capability(
     ),
 )
 
+
+def _auto_clean_status_write(p, rep, href=None):
+    return ["option", "autoclean", "vs", "0"], {"x.com.samsung.da.status": p}
+
+
 AUTO_CLEAN = Capability(
     href="/option/autoclean/vs/0",
     poll_tier="cold",
@@ -1048,6 +1102,21 @@ AUTO_CLEAN = Capability(
             entity_category="diagnostic",
             value_fn=common.int_or_none,
         ),
+        # Runs a cycle on demand without touching settingStatus. Refused while
+        # the unit is on: a TP1X_LNX-AC-RAC-01001 ran the cycle to the end when
+        # off, and answered 2.04 but ran nothing while heating.
+        ButtonDesc(
+            key="auto_clean_start",
+            field="",
+            payload="Start",
+            icon="mdi:spray-bottle",
+            entity_category="config",
+            exists_fn=lambda rep, resources: (
+                "Start" in (rep.get("x.com.samsung.da.supportedStatus") or ())
+            ),
+            validate_fn=lambda payload, rep, resources: _power_off_refusal(resources),
+            write_fn=_auto_clean_status_write,
+        ),
         # Ends a running cycle without touching settingStatus; confirmed on an
         # AR70F09C1AWNEU (TP1X_DA-AC-RAC-01001), which also carries the
         # StopAutoClean_ token but isn't a legacy board (#598).
@@ -1061,12 +1130,16 @@ AUTO_CLEAN = Capability(
             exists_fn=lambda rep, resources: (
                 "Stop" in (rep.get("x.com.samsung.da.supportedStatus") or ())
             ),
-            write_fn=lambda p, rep, href=None: (
-                ["option", "autoclean", "vs", "0"],
-                {"x.com.samsung.da.status": p},
-            ),
+            write_fn=_auto_clean_status_write,
         ),
     ),
+)
+
+# For the dehumidifier, which shares the resource: Start was only tried on air
+# conditioners.
+AUTO_CLEAN_WITHOUT_START = replace(
+    AUTO_CLEAN,
+    entities=tuple(e for e in AUTO_CLEAN.entities if e.key != "auto_clean_start"),
 )
 
 AIR_FILTER = Capability(
@@ -1375,6 +1448,27 @@ MOTION_DETECT_WIND = Capability(
             icon="mdi:weather-windy",
             entity_category="diagnostic",
             value_fn=lambda v: v.lower() if isinstance(v, str) else v,
+        ),
+    ),
+)
+
+# The MIM-H04EN system-AC form of the same feature (issue #1201,
+# SAC_GLOBAL_MINI4WAY): one mode with Off in its own supportedModes, instead of
+# a status and a mode. The write mirrors the read's shape and is unconfirmed.
+MOTION_DETECT_WIND_SAC = Capability(
+    href="/option/motiondetectwind/vs/0",
+    poll_tier="cold",
+    entities=(
+        SelectDesc(
+            key="motion_detect_wind",
+            field="x.com.samsung.da.modes",
+            options_field="x.com.samsung.da.supportedModes",
+            icon="mdi:motion-sensor",
+            entity_category="config",
+            write_fn=lambda p, rep, href=None: (
+                ["option", "motiondetectwind", "vs", "0"],
+                {"x.com.samsung.da.modes": p},
+            ),
         ),
     ),
 )
@@ -2098,11 +2192,80 @@ _AC_IGNORED = [
     "/modeoption/windlong/vs/0",
 ]
 
+# Energy recovery ventilator behind a MIM-H04EN (SAC_ERV, issue #1061): power,
+# mode and fan speed on their own hrefs, with the speeds and modes the unit
+# lists. The writes mirror the reads' shapes and are unconfirmed on hardware.
+HREF_ERV_POWER = "/power/ventilator/vs/0"
+
+
+def _is_erv(rep, resources):
+    return HREF_ERV_POWER in resources
+
+
+ERV_POWER = Capability(
+    href=HREF_ERV_POWER,
+    poll_tier="warm",
+    entities=(
+        SwitchDesc(
+            key="erv_power",
+            field="x.com.samsung.da.power",
+            icon="mdi:hvac",
+            value_fn=lambda v: v == "On",
+            write_fn=lambda p, rep, href=None: (
+                ["power", "ventilator", "vs", "0"],
+                {"x.com.samsung.da.power": "On" if p == "On" else "Off"},
+            ),
+        ),
+    ),
+)
+
+ERV_MODE = Capability(
+    href="/mode/ventilator/vs/0",
+    poll_tier="warm",
+    entities=(
+        SelectDesc(
+            key="erv_mode",
+            icon="mdi:air-filter",
+            rep_fn=_first_mode,
+            options_field="x.com.samsung.da.supportedModes",
+            write_fn=lambda p, rep, href=None: (
+                ["mode", "ventilator", "vs", "0"],
+                {"x.com.samsung.da.modes": [p]},
+            ),
+        ),
+    ),
+)
+
+ERV_FAN_SPEED = Capability(
+    href=HREF_AIRFLOW,
+    poll_tier="warm",
+    match_fn=_is_erv,
+    entities=(
+        SelectDesc(
+            key="erv_fan_speed",
+            icon="mdi:fan",
+            field="x.com.samsung.da.speedLevel",
+            options_field="x.com.samsung.da.supportedSpeedLevels",
+            write_fn=lambda p, rep, href=None: (
+                ["airflow", "vs", "0"],
+                {"x.com.samsung.da.speedLevel": p},
+            ),
+        ),
+    ),
+)
+
+
 # Built as bare no-entity caps; folded into the AC registry (not global).
 # HREF_TEMP_CURRENT and HREF_TEMPS_VS are excluded -- CURRENT_TEMPERATURE /
 # CURRENT_TEMPERATURE_VS above already cover those with real entities.
 COVERAGE = [
-    Capability(href=h, poll_tier="warm")
+    Capability(
+        href=h,
+        poll_tier="warm",
+        match_fn=(lambda rep, resources: not _is_erv(rep, resources))
+        if h == HREF_AIRFLOW
+        else None,
+    )
     for h in CLIMATE_CONSUMED_HREFS
     if h not in (HREF_TEMP_CURRENT, HREF_TEMPS_VS, HREF_WIND_OSCILLATION)
 ] + [Capability(href=h) for h in _AC_IGNORED]

@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from typing import TYPE_CHECKING
 
 from homeassistant.components.climate import (
     PRESET_NONE,
@@ -274,6 +275,17 @@ def _temps_vs_item(rep: dict) -> dict:
     if isinstance(items, (list, tuple)) and items and isinstance(items[0], dict):
         return items[0]
     return {}
+
+
+def _same_unit(ocf_units, vendor_unit) -> bool:
+    """Whether the OCF resource's `units` ('C'/'F') names the vendor item's
+    `unit` ('Celsius'/'Fahrenheit')."""
+    return (
+        isinstance(ocf_units, str)
+        and isinstance(vendor_unit, str)
+        and bool(ocf_units)
+        and vendor_unit[:1].upper() == ocf_units[:1].upper()
+    )
 
 
 class LocalThingsClimate(LocalThingsEntity, ClimateEntity):
@@ -575,8 +587,12 @@ class LocalThingsClimate(LocalThingsEntity, ClimateEntity):
         authoritative channel, signalled by /temperature/current/0 being
         present. Those boards honor reads/writes on /temperature/desired/0
         and ignore the vendor /temperatures/vs/0; boards without the pair
-        are the reverse. Confirmed on live units of both kinds."""
-        return bool(self._rep(TEMP_CURRENT_HREF))
+        are the reverse. Confirmed on live units of both kinds.
+
+        A lone current reading isn't the pair: a TP1X_DA-AC-RAC-01011 answers
+        a /temperature/desired/0 write with 4.04 (#1187). A desired href that
+        is only advertised, never answered, doesn't count either."""
+        return bool(self._rep(TEMP_CURRENT_HREF)) and bool(self._rep(TEMP_DESIRED_HREF))
 
     def _temps_vs(self) -> dict:
         """Vendor temperature item: /temperatures/vs/0's items[0], or a
@@ -624,7 +640,7 @@ class LocalThingsClimate(LocalThingsEntity, ClimateEntity):
         return vs if vs is not None else ocf
 
     # Older cores need aliases; newer cores must not see deprecated members.
-    if not hasattr(ClimateEntity, "native_temperature_unit"):
+    if not TYPE_CHECKING and not hasattr(ClimateEntity, "native_temperature_unit"):
         temperature_unit = native_temperature_unit
         current_temperature = native_current_temperature
         target_temperature = native_target_temperature
@@ -644,13 +660,21 @@ class LocalThingsClimate(LocalThingsEntity, ClimateEntity):
         at accessory creation, so an offline load answering with HA's generic
         7-35 defaults leaves a slider that writes values the unit rejects.
         """
-        r = (self._rep(TEMP_DESIRED_HREF) or self._capability_rep(TEMP_DESIRED_HREF)).get("range")
-        if isinstance(r, (list, tuple)) and len(r) == 2:
-            return r
+        ocf = self._rep(TEMP_DESIRED_HREF) or self._capability_rep(TEMP_DESIRED_HREF)
+        r = ocf.get("range")
         item = self._temps_vs() or self._capability_temps_vs()
         lo = _num(item.get("x.com.samsung.da.minimum"))
         hi = _num(item.get("x.com.samsung.da.maximum"))
-        return [lo, hi] if (lo is not None and hi is not None) else None
+        vendor = [lo, hi] if (lo is not None and hi is not None) else None
+        if not (isinstance(r, (list, tuple)) and len(r) == 2):
+            return vendor
+        # Neither range is enforced on its own: a SAC_NEOFORTE on a MIM-H05UN
+        # reports [60, 86] °F on the OCF resource but 46-86 on the vendor one,
+        # and takes 50 through either (#1147), while other boards report the
+        # OCF range wider. Offer both, when they're in the same unit.
+        if vendor is not None and _same_unit(ocf.get("units"), item.get("x.com.samsung.da.unit")):
+            return [min(float(r[0]), lo), max(float(r[1]), hi)]
+        return r
 
     @property
     def min_temp(self) -> float:
@@ -827,23 +851,49 @@ class LocalThingsClimate(LocalThingsEntity, ClimateEntity):
         # honor it (setting the mode also powers the unit on) so a dashboard
         # "turn on to Auto 24" button doesn't set the setpoint alone.
         hvac_mode = kwargs.get("hvac_mode")
+        temp = kwargs.get("temperature")
+        if hvac_mode == HVACMode.OFF:
+            if temp is None:
+                await self.async_set_hvac_mode(hvac_mode)
+            else:
+                await self._turn_off_with_setpoint(temp)
+            return
         if hvac_mode is not None:
             await self.async_set_hvac_mode(hvac_mode)
-            if hvac_mode == HVACMode.OFF:
-                return
-        temp = kwargs.get("temperature")
-        if temp is None:
-            return
+        if temp is not None:
+            kind = await self._prepare_setpoint(temp)
+            await self.coordinator.async_send_command(self._bound, (kind, temp))
+
+    async def _turn_off_with_setpoint(self, temp) -> None:
+        """Write the setpoint, then switch off (#964).
+
+        The setpoint goes first, while a running unit still takes writes, and
+        without a refresh, which would hold up the power-off. A refused one
+        must not leave the unit on. On a unit already off a refusal is only
+        logged, since not every board takes a setpoint then.
+        """
+        was_on = self._is_on()
+        try:
+            kind = await self._prepare_setpoint(temp)
+            await self.coordinator.async_send_command(self._bound, (kind, temp), refresh=False)
+        except HomeAssistantError as err:
+            if was_on:
+                raise
+            _LOGGER.warning("Setpoint refused while the unit is off: %s", err)
+        finally:
+            await self.async_set_hvac_mode(HVACMode.OFF)
+
+    async def _prepare_setpoint(self, temp) -> str:
+        """The command kind that writes the setpoint, after any write that has
+        to go out ahead of it."""
         # OCF-pair boards write /temperature/desired/0; vendor boards write
         # /temperatures/vs/0 (see airconditioner._climate_write).
         if self._ocf_temp_authoritative():
-            kind = "temperature_ocf"
-        elif self._uses_indoor_vendor():
+            return "temperature_ocf"
+        if self._uses_indoor_vendor():
             await self._write_ocf_setpoint_first(temp)
-            kind = "temperature_indoor"
-        else:
-            kind = "temperature"
-        await self.coordinator.async_send_command(self._bound, (kind, temp))
+            return "temperature_indoor"
+        return "temperature"
 
     async def _write_ocf_setpoint_first(self, temp) -> None:
         """Also write the setpoint to an indoor unit's OCF

@@ -7,6 +7,7 @@ import time
 
 import cbor2
 from smartthings_local.ocf.state_cache import StateCache
+from smartthings_local.protocol.dtls_session import ObserveDelivery
 
 from custom_components.localthings.observe import (
     MODE_POLL,
@@ -351,6 +352,112 @@ def test_on_notification_drops_href_from_fallback():
         assert mgr.fallback_hrefs == {"/c/vs/0"}
         mgr.on_notification("/c/vs/0", cbor2.dumps({"x": 1}))
         assert mgr.fallback_hrefs == set()
+    finally:
+        mgr.close()
+
+
+class _AnsweringSession(_FakeSession):
+    """Answers every subscription with the current rep, as a server must
+    (RFC 7641), and pushes nothing by itself. `unanswered` hrefs stay silent."""
+
+    def __init__(self, mgr: ObserveManager, unanswered: set[str] | None = None) -> None:
+        super().__init__()
+        self._mgr = mgr
+        self._unanswered = unanswered or set()
+
+    def subscribe(self, path_segs):
+        token = super().subscribe(path_segs)
+        href = "/" + "/".join(path_segs)
+        if href not in self._unanswered:
+            self.deliver(href, {"x": 0}, registration=True)
+        return token
+
+    def deliver(self, href: str, rep: dict, *, registration: bool = False) -> None:
+        self._mgr.on_delivery(ObserveDelivery(href, cbor2.dumps(rep), registration=registration))
+
+
+def test_an_appliance_that_only_answers_keeps_every_href_on_fallback():
+    """A range with no internet access answers every subscription, then pushes
+    nothing. Reading the replies as pushes left its door to the 30 s sweep,
+    which missed openings of 5 to 10 s."""
+    mgr = _manager()
+    session = _AnsweringSession(mgr)
+    hrefs = ["/doors/vs/0", "/power/vs/0"]
+    try:
+        assert mgr.try_enter_observe_mode(session, hrefs, grace_period_s=0) is True
+        assert mgr.mode == "observe"
+        assert mgr.cache.get("/doors/vs/0") == {"x": 0}
+        assert mgr.fallback_hrefs == set(hrefs)
+
+        # The 6-hourly refresh registers again, which is no push either.
+        session.deliver("/doors/vs/0", {"x": 0}, registration=True)
+        assert mgr.fallback_hrefs == set(hrefs)
+    finally:
+        mgr.close()
+
+
+def test_one_pushed_change_takes_every_answered_href_off_fallback():
+    """One push shows that the appliance pushes, so an href that rarely
+    changes isn't sub-polled for the whole session."""
+    mgr = _manager()
+    session = _AnsweringSession(mgr, unanswered={"/late/vs/0"})
+    hrefs = ["/doors/vs/0", "/power/vs/0", "/late/vs/0"]
+    try:
+        mgr.try_enter_observe_mode(session, hrefs, grace_period_s=0, success_fraction=0.5)
+        session.deliver("/doors/vs/0", {"x": 1})
+        assert mgr.fallback_hrefs == {"/late/vs/0"}
+
+        # From here a reply is trusted as it arrives.
+        session.deliver("/late/vs/0", {"x": 0}, registration=True)
+        assert mgr.fallback_hrefs == set()
+    finally:
+        mgr.close()
+
+
+def test_a_change_pushed_before_observe_mode_begins_counts():
+    mgr = _manager()
+    session = _AnsweringSession(mgr)
+    hrefs = ["/doors/vs/0", "/power/vs/0"]
+    try:
+        subscribed = mgr.subscribe_hrefs(session, hrefs)
+        session.deliver("/doors/vs/0", {"x": 1})
+        mgr.enter_observe_mode(session, subscribed)
+        assert mgr.fallback_hrefs == set()
+    finally:
+        mgr.close()
+
+
+def test_first_push_leaves_an_href_the_sweep_keeps_finding_stale_on_fallback():
+    mgr = _manager()
+    session = _AnsweringSession(mgr)
+    hrefs = ["/doors/vs/0", "/power/vs/0", "/temperatures/vs/0"]
+    try:
+        mgr.try_enter_observe_mode(session, hrefs, grace_period_s=0)
+        for _ in range(2):
+            mgr.log_sweep_discrepancies({"/temperatures/vs/0": {"x": 9}})
+        session.deliver("/doors/vs/0", {"x": 1})
+        assert mgr.fallback_hrefs == {"/temperatures/vs/0"}
+
+        session.deliver("/temperatures/vs/0", {"x": 9})
+        assert mgr.fallback_hrefs == set()
+    finally:
+        mgr.close()
+
+
+def test_a_push_on_the_last_subscription_is_no_evidence_for_the_next():
+    """A reconnect subscribes afresh, and the appliance may have lost its
+    internet access in between."""
+    mgr = _manager()
+    session = _AnsweringSession(mgr)
+    hrefs = ["/doors/vs/0", "/power/vs/0"]
+    try:
+        mgr.try_enter_observe_mode(session, hrefs, grace_period_s=0)
+        session.deliver("/doors/vs/0", {"x": 1})
+        assert mgr.fallback_hrefs == set()
+
+        mgr.downgrade_to_poll()
+        mgr.try_enter_observe_mode(session, hrefs, grace_period_s=0)
+        assert mgr.fallback_hrefs == set(hrefs)
     finally:
         mgr.close()
 
@@ -833,3 +940,93 @@ def test_on_notification_applies_rep_when_rt_matches_or_is_absent():
 
     mgr.on_notification("/mode/vs/0", cbor2.dumps({"x.com.samsung.da.modes": ["Dry"]}))
     assert (mgr.cache.get("/mode/vs/0") or {}).get("x.com.samsung.da.modes") == ["Dry"]
+
+
+def test_a_sweep_never_applies_over_a_push_that_landed_during_it(caplog):
+    """#1091: a freezer door closed while the sweep was reading it, and the
+    sweep's older Open overwrote the pushed Close until the next sweep."""
+    mgr = _manager()
+    href = "/door/freezer/0"
+    _observing(mgr, [href])
+    try:
+        mgr.apply(href, {"openState": "Open"}, source="observe")
+
+        read_since = time.monotonic()
+        mgr.on_notification(href, cbor2.dumps({"openState": "Close"}))
+        sweep = {href: {"openState": "Open"}}
+        with caplog.at_level("DEBUG"):
+            assert mgr.log_sweep_discrepancies(sweep, read_since) is False
+            assert mgr.apply(href, sweep[href], source="sweep", read_since=read_since) is False
+
+        assert (mgr.cache.get(href) or {})["openState"] == "Close"
+        assert "observe missed a change" not in caplog.text
+    finally:
+        mgr.close()
+
+
+def test_a_sweep_started_after_the_last_push_still_applies():
+    mgr = _manager()
+    href = "/door/freezer/0"
+    _observing(mgr, [href])
+    try:
+        mgr.on_notification(href, cbor2.dumps({"openState": "Close"}))
+
+        read_since = time.monotonic()
+        sweep = {href: {"openState": "Open"}}
+        assert mgr.log_sweep_discrepancies(sweep, read_since) is True
+        mgr.apply(href, sweep[href], source="sweep", read_since=read_since)
+
+        assert (mgr.cache.get(href) or {})["openState"] == "Open"
+    finally:
+        mgr.close()
+
+
+def test_a_partial_push_during_a_sweep_keeps_only_the_fields_it_carried():
+    """A push can carry one field (#579's options[]): the sweep's other
+    fields still apply, and still count when they disagree."""
+    mgr = _manager()
+    href = "/course/vs/0"
+    _observing(mgr, [href])
+    try:
+        mgr.apply(href, {"options": ["A_1"], "course": "Cotton"}, source="observe")
+
+        read_since = time.monotonic()
+        mgr.on_notification(href, cbor2.dumps({"options": ["A_2"]}))
+        sweep = {href: {"options": ["A_1"], "course": "Wool"}}
+        assert mgr.log_sweep_discrepancies(sweep, read_since) is True
+        mgr.apply(href, sweep[href], source="sweep", read_since=read_since)
+
+        cached = mgr.cache.get(href) or {}
+        assert cached["options"] == ["A_2"]
+        assert cached["course"] == "Wool"
+    finally:
+        mgr.close()
+
+
+def test_a_sweep_of_only_metadata_besides_the_pushed_field_is_dropped():
+    mgr = _manager()
+    href = "/door/freezer/0"
+    try:
+        read_since = time.monotonic()
+        mgr.apply(href, {"openState": "Close"}, source="observe")
+        rep = {"rt": ["oic.r.door"], "if": ["oic.if.s"], "openState": "Open"}
+        assert mgr.apply(href, rep, source="sweep", read_since=read_since) is False
+        assert mgr.cache.get(href) == {"openState": "Close"}
+    finally:
+        mgr.close()
+
+
+def test_an_alarms_push_during_a_sweep_drops_the_whole_swept_snapshot():
+    """/alarms/vs/0 is replaced whole, so applying part of the sweep's
+    snapshot would clear alarms the push still reports."""
+    mgr = _manager()
+    href = "/alarms/vs/0"
+    try:
+        read_since = time.monotonic()
+        pushed = {"items": [{"code": "E1"}], "x.com.samsung.da.count": 1}
+        mgr.apply(href, pushed, source="observe")
+        swept = {"items": [], "other": 1}
+        assert mgr.apply(href, swept, source="sweep", read_since=read_since) is False
+        assert mgr.cache.get(href) == pushed
+    finally:
+        mgr.close()

@@ -11,8 +11,9 @@ the /course/vs/0 cycle select -- lives in laundry.py.
 """
 
 from ..capability import Capability
-from ..entities import BinarySensorDesc, SelectDesc, SensorDesc, SwitchDesc
-from .common import diagnosis_status, option_value
+from ..entities import BinarySensorDesc, ButtonDesc, SelectDesc, SensorDesc, SwitchDesc
+from .common import ENABLE_DISABLE, diagnosis_status, option_value
+from .dishwasher import consumer_model
 from .laundry import (
     LAUNDRY_OUT_TIME,
     OPTION_KIND_DRY,
@@ -27,6 +28,7 @@ from .laundry import (
     drum_clean_last_cleaned,
     option_write,
 )
+from .operational import OPERATIONAL_STATE, with_delays_free_of_remote_control
 
 
 def _wrinkle_write(p, rep, href=None):
@@ -162,7 +164,8 @@ DRYER_SETTINGS = Capability(
 # only advertises a different subset of this same table (each model exposes
 # whichever courses its hardware supports), not a conflicting code family --
 # the one code both reporters confirmed, 'a5', means Bedding on both. Folded
-# into the same catalog entry below rather than a new one.
+# into the same catalog entry below rather than a new one. A DV10R8540GV/SA,
+# also A51, added 12 more read off its panel (issue #1067).
 #
 # Drum Clean+ maintenance tracking (issue #258) reuses washer.py's
 # DrumCleanProposal_/WashingTimes_/DrumCleanLog_ tokens on this same
@@ -190,13 +193,21 @@ def _enable_option_write(prefix):
     return write
 
 
+def _enabled(value):
+    """On for Enable, off for Disable, unknown when only a status is reported."""
+    return None if value is None else value == "Enable"
+
+
 def _enable_option_switch(key: str, icon: str, prefix: str) -> SwitchDesc:
     return SwitchDesc(
         key=key,
         icon=icon,
         entity_category="config",
         exists_fn=bool_option_exists(prefix),
-        rep_fn=lambda rep: option_value(rep.get("x.com.samsung.da.options"), prefix) == "Enable",
+        # Only the setting; see common._SHARED_PREFIX_SETTINGS.
+        rep_fn=lambda rep: _enabled(
+            option_value(rep.get("x.com.samsung.da.options"), prefix, ENABLE_DISABLE)
+        ),
         write_fn=_enable_option_write(prefix),
     )
 
@@ -213,6 +224,10 @@ DRYER_COURSE = Capability(
             # AWM-M64 dryers (DV90F09F4SU2) report only AutoLinkCycle_<code>
             # on /st/dryercourse and put the course table on /st/washercourse.
             table_href=("/st/dryercourse/vs/0", "/st/washercourse/vs/0"),
+            # DV8000CK (DV22DB8790BE) labels 0d Rack Dry / 48 Room Care+
+            # were confirmed on that model only; other Table_03 dryers
+            # (e.g. AWM-M64 combos without a rack) keep the shared catalog.
+            variant_fn=consumer_model,
             # Verbatim: an unknown code renders as-is instead of falling
             # into select._display's cosmetic camel-split (`3E` → `3 E`).
             display_fn=lambda value, resources: value,
@@ -256,17 +271,44 @@ DRYER_COURSE = Capability(
     ),
 )
 
+
+def _is_tp1_21_board(resources) -> bool:
+    info = (resources or {}).get("/information/vs/0") or {}
+    return str(info.get("x.com.samsung.da.modelNum", "")).startswith("DA_WM_TP1_21_")
+
+
 DRYER_DIAGNOSIS = Capability(
     href="/diagnosis/vs/0",
     poll_tier="warm",
     entities=(
         SensorDesc(
             key="diagnosis",
+            icon="mdi:stethoscope",
             field="x.com.samsung.da.diagnosisStart",
             entity_category="diagnostic",
             device_class="enum",
             options=("ready",),
             value_fn=diagnosis_status,
         ),
+        # The washer's button through dishwasher.DIAGNOSIS, on the board where
+        # a dryer serves the same /diagnosis/vs/0 (DV90DB7845GEU4, #1017). The
+        # sensor keeps its own key so existing entity IDs don't change.
+        ButtonDesc(
+            key="diagnosis_start",
+            field="",
+            payload="Start",
+            icon="mdi:play-circle-outline",
+            entity_category="diagnostic",
+            exists_fn=lambda rep, resources: _is_tp1_21_board(resources),
+            write_fn=lambda p, rep, href=None: (
+                ["diagnosis", "vs", "0"],
+                {"x.com.samsung.da.diagnosisStart": p},
+            ),
+        ),
     ),
 )
+
+
+# The shared operational state, with the delays a dryer writes without Smart
+# Control (see with_delays_free_of_remote_control).
+DRYER_OPERATIONAL_STATE = with_delays_free_of_remote_control(OPERATIONAL_STATE)

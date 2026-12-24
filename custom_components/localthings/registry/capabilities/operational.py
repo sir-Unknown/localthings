@@ -4,11 +4,12 @@ Shared by dryer/dishwasher/oven/washer families.
 """
 
 import math
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 from ...catalog import translated_states
+from ...finish import remaining_raw, running_finish
 from ...finish import remaining_seconds as _remaining_seconds
-from ...finish import running_finish
 from ..capability import Capability
 from ..entities import BinarySensorDesc, ButtonDesc, NumberDesc, SensorDesc, TimeDesc
 
@@ -126,6 +127,16 @@ def _delay_field(rep):
     )
 
 
+def _delay_translation_key(resources):
+    """Laundry's delay counts down to the cycle's end (see _delay_field), so
+    it is named "Delay end" there (#1078). Only the name moves: the key, and
+    with it the entity ID, stays delay_start_hours."""
+    rep = resources.get("/operational/state/vs/0")
+    if not rep or _delay_field(rep) != _DELAY_END:
+        return "delay_start_hours"
+    return "delay_end_hours"
+
+
 def _delay_finish_at(rep):
     """The clock time a pending delay currently points at.
 
@@ -169,8 +180,9 @@ def _finish_time(rep):
 
 
 def _completion_minutes(rep):
-    """Parse remaining time into minutes directly from device payload."""
-    raw = rep.get("x.com.samsung.da.remainingTime") or rep.get("remainingTime")
+    """Parse remaining time into minutes directly from device payload.
+    During a laundry delay that is the time to the delayed finish (#1128)."""
+    raw = remaining_raw(rep) or rep.get("remainingTime")
     total_s = _remaining_seconds(raw)
     if total_s is None:
         return None
@@ -253,6 +265,7 @@ OPERATIONAL_STATE = Capability(
         ),
         SensorDesc(
             key="progress_percentage",
+            icon="mdi:progress-clock",
             unit="%",
             state_class="measurement",
             rep_fn=lambda rep: (
@@ -280,6 +293,7 @@ OPERATIONAL_STATE = Capability(
         ),
         NumberDesc(
             key="delay_start_hours",
+            translation_key=_delay_translation_key,
             icon="mdi:timer-plus-outline",
             device_class="duration",
             unit="h",
@@ -330,3 +344,22 @@ OPERATIONAL_STATE = Capability(
         STOP_BUTTON,
     ),
 )
+
+
+def with_delays_free_of_remote_control(cap: Capability) -> Capability:
+    """Return a copy of cap whose delay writes don't need Remote Control.
+
+    For washers and dryers only: a WF50A8600 washer and a DVE50A8800 dryer
+    both held a delay written with Smart Control off. Start still needs it,
+    and a board that drops the write is caught by the read-back. Dishwashers
+    and air dressers keep the shared capability, untested without it.
+    """
+    return replace(
+        cap,
+        entities=tuple(
+            replace(e, needs_remote_control=False)
+            if e.key in ("delay_start_hours", "delay_finish_at")
+            else e
+            for e in cap.entities
+        ),
+    )

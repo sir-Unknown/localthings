@@ -17,7 +17,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.loader import async_get_integration
 
 from . import cloudcourse
-from .const import CONF_OCF_DEVICE_ID, CONF_READ_MODE, DOMAIN
+from .const import CONF_DTLS_ENGINE, CONF_OCF_DEVICE_ID, CONF_READ_MODE, DOMAIN
 from .coordinator import LocalThingsCoordinator
 from .registry.capabilities.laundry import cycle_options
 from .registry.encode import json_safe
@@ -101,9 +101,19 @@ async def async_get_config_entry_diagnostics(
                 "/".join(ident) for ident in coordinator.registration.retained
             ),
             "unconfirmed_hrefs": sorted(coordinator._unconfirmed),
+            # Write-only hrefs the first-discovery probe found (by_type.WRITE_ONLY_PROBES):
+            # no read shows them, but controls depend on them.
+            "write_only_hrefs": sorted(coordinator._write_only_hrefs),
             # As stored in the entry: "per_href" for a board without a
-            # /device/0 Collection (registry/flat.py), None otherwise.
+            # /device/0 Collection (registry/flat.py), "mfl_per_href" for one
+            # whose Collection doesn't fit its fragment length, None otherwise.
             "read_mode": entry.data.get(CONF_READ_MODE),
+            # Only for an entry on max_fragment_length (#504). The href
+            # sources say how complete a per-href dump can be: an href no
+            # source named isn't in it, and the coverage check can't see it.
+            "fragment_length": coordinator.fragment_length_diagnostics()
+            if entry.data.get(CONF_DTLS_ENGINE)
+            else None,
             # This subdevice's own resources, and only this subdevice's. On a
             # composite device (issue #177) `last_resources` is the union
             # across every live subdevice keyed by real hrefs, so reporting it
@@ -195,6 +205,7 @@ async def async_get_config_entry_diagnostics(
             "observe_mode": coordinator.observe_mode,
             "observe_subscribed_hrefs": sorted(coordinator._observe.subscribed_hrefs),
             "observe_fallback_hrefs": sorted(coordinator._observe.fallback_hrefs),
+            "observe_partial_hrefs": sorted(coordinator._observe.partial_hrefs),
             "observe_last_mode_change": coordinator._observe.last_mode_change_wall,
             "observe_href_freshness_s": {
                 href: coordinator._cache.freshness_s(href)

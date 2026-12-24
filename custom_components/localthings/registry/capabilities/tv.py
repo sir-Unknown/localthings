@@ -13,7 +13,9 @@ writes carry the mode id, never the localized name.
 import json
 import re
 from collections import Counter
+from collections.abc import Mapping
 from math import isfinite
+from types import MappingProxyType
 from urllib.parse import parse_qs, urlsplit
 
 from ... import tvapps
@@ -35,6 +37,7 @@ CURRENT_MODE = PREFIX + "currentMode"
 SUPPORTED_MODES = PREFIX + "supportedModes"
 
 HREF_SWITCH = "/sec/tv/switch/binary"
+HREF_DEVICE_INFO = "/sec/tv/deviceinfo"
 HREF_AUDIO = "/sec/tv/audio"
 HREF_INPUT = "/sec/tv/inputsource"
 HREF_PICTURE = "/sec/tv/mode/picture"
@@ -150,10 +153,11 @@ COVERAGE: list[Capability] = [
     Capability(href="/sec/tv/camera/context"),
     Capability(href="/sec/tv/camera/status"),
     # Static model, category and feature flags.
-    Capability(href="/sec/tv/deviceinfo"),
+    Capability(href=HREF_DEVICE_INFO),
     Capability(href="/sec/tv/category/monitor"),
     Capability(href="/sec/tv/category/tv"),
     Capability(href="/sec/tv/category/frametv"),
+    Capability(href="/sec/tv/category/projector"),  # The Premiere, #1054
     Capability(href="/sec/tv/support/features"),
     Capability(href="/sec/tv/onsupport"),
     Capability(href="/sec/tv/tapview"),
@@ -178,6 +182,8 @@ COVERAGE: list[Capability] = [
     # Utility demand response, unsupported locally like /drlc/vs/0 (#895),
     # and its static energy-saving flags (QN85D and Q7F, #948).
     Capability(href="/energy/demandResponseLoadControl/vs/0"),
+    # Writing energySavingOperation true answers 2.04 but the TV's energy saving
+    # stays off and the readback stays false (KQ77SC95A, #895), so no switch.
     Capability(href="/capability/custom.energyType/main/0"),
     # Art Mode's switch, reported by non-Frame TVs too (QN85D, Q60D, #948).
     # Shaped like /sec/tv/switch/ambient, but no write is confirmed yet.
@@ -199,9 +205,6 @@ COVERAGE: list[Capability] = [
     Capability(href="/sec/tv/tvonwithmobile/enable"),
     Capability(href="/sec/tv/plugin/first_launch"),
     Capability(href="/sec/tv/networkinfo"),
-    Capability(href="/calmconnection/command"),
-    Capability(href="/capability/bixby/main/0"),
-    Capability(href="/capability/bixbyCommand/main/0"),
     Capability(href="/capability/sec.diagnosticsInformation/main/0"),
     Capability(href="/capability/sec.wifiConfiguration/main/0"),
     # Find-node location reporting.
@@ -211,8 +214,9 @@ COVERAGE: list[Capability] = [
     Capability(href="/sec/tv/logTrigger"),
     Capability(href="/sec/tv/logcapture"),
     Capability(href="/devicelog/command"),
-    Capability(href="/devicelog/connectioninfo"),
     Capability(href="/devicelog/dump"),
+    # SmartThings edge-client bookkeeping, also ignored on soundbars (#1102).
+    Capability(href="/edgeclient/info/vs/0"),
 ]
 
 # TV-to-phone message mailboxes. ssoservice's holds the Samsung account list
@@ -284,6 +288,57 @@ CONTENT_INFO = Capability(
     ),
 )
 
+HREF_MEDIA_OUTPUT = "/sec/tv/mediaOutput"
+
+
+def _current_output(rep: dict) -> dict | None:
+    """The outputList row that curMediaOutput points at, if there is one."""
+    rows = rep.get("outputList")
+    if not isinstance(rows, list):
+        return None
+    current = rep.get("curMediaOutput")
+    return next((r for r in rows if isinstance(r, dict) and r.get("id") == current), None)
+
+
+def _output_name(rep: dict) -> str | None:
+    """The selected output's name; the id when no row matches, which keeps an
+    unlisted output visible instead of unknown."""
+    current = rep.get("curMediaOutput")
+    if not isinstance(current, str) or not current:
+        return None
+    row = _current_output(rep)
+    name = row.get("name") if row else None
+    return name if isinstance(name, str) and name else current
+
+
+def _output_attributes(rep: dict, resources: dict) -> dict:
+    row = _current_output(rep) or {}
+    rows = rep.get("outputList")
+    return {
+        "output_id": rep.get("curMediaOutput"),
+        "output_type": row.get("type"),
+        "outputs": [
+            r["name"] for r in rows if isinstance(r, dict) and isinstance(r.get("name"), str)
+        ]
+        if isinstance(rows, list)
+        else [],
+    }
+
+
+# Read-only: a KQ77SC95A answers 2.04 to output writes but never switches. With a
+# receiver selected, /sec/tv/audio is the TV speaker's level, not the receiver's.
+SOUND_OUTPUT = Capability(
+    href=HREF_MEDIA_OUTPUT,
+    poll_tier="warm",
+    entities=(
+        SensorDesc(
+            key="sound_output",
+            rep_fn=_output_name,
+            extra_state_attributes_fn=_output_attributes,
+        ),
+    ),
+)
+
 # Nothing reports a pending update, so no update entity. The build string
 # becomes the device's firmware version at discovery (identity.resolve_firmware).
 FIRMWARE_COVERAGE = Capability(
@@ -345,6 +400,14 @@ def _screen_off_write(p, rep, href=None):
 # Advertised but not answering a GET while a QE85QN95A is on, so each costs
 # discovery a read timeout; no entity reads them (has_href uses /oic/res).
 UNREAD_HREFS = frozenset({"/sec/tv/remotecontrol", HREF_NATIVE_APP, "/autoreconnect/ap"})
+
+# The only hrefs a QE85QN95A pushed changes of (a source switch, within 0.4-1.2 s);
+# mute, keys and picture mode pushed none. Of the input, only the selected one is
+# checked against pushes: renaming an input (an HDMI device's own name appearing
+# or going) is not pushed. Which content info fields push is not measured.
+PUSHED_HREFS: Mapping[str, frozenset[str]] = MappingProxyType(
+    {HREF_INPUT: frozenset({CURRENT_MODE}), HREF_CONTENTINFO: frozenset()}
+)
 
 # Accepts KEY_* names; remote.py adds friendly aliases. The notify entity and
 # the screen-off button ride the same anchor: their resources
@@ -801,6 +864,7 @@ TV_REPLACES: list[Capability] = [
     Capability(href=HREF_SOUND, poll_tier="warm"),
     CHANNEL,
     CONTENT_INFO,
+    SOUND_OUTPUT,
     THUMBNAIL,
     FIRMWARE_COVERAGE,
     REMOTE,

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 
 from ..capability import Capability
@@ -29,9 +29,17 @@ class DeviceRegistry:
     awake_href: str | None = None
     # Advertised hrefs discovery doesn't read (registry/flat.read_all).
     unread_hrefs: frozenset[str] = frozenset()
+    # Coverage-only hrefs an MFL read (registry/mfl.py) asks for only when the
+    # board lists them: each one it doesn't have can cost a full read timeout.
+    advertised_only_hrefs: frozenset[str] = frozenset()
     # Flat reads take the session lock per href, so a write waits for one read
     # rather than a whole pass (a board whose keys and writes must stay prompt).
     read_per_href_lock: bool = False
+    # Hrefs measured to push their changes while the device is polled, each
+    # with the fields whose changes it pushes: with CONF_PUSH_INPUT_CHANGES on,
+    # each session subscribes to them, and polling goes on as before. A read
+    # that finds one of those fields changed without a push subscribes again.
+    pushed_hrefs: Mapping[str, frozenset[str]] = field(default_factory=dict)
 
 
 def unpolled(*groups: Iterable[Capability]) -> list[Capability]:

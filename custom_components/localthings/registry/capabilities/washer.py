@@ -41,7 +41,12 @@ from .laundry import (
     option_write,
     washer_cycle_fallback,
 )
-from .operational import OPERATIONAL_STATE, _remaining_seconds, _state_is_active
+from .operational import (
+    OPERATIONAL_STATE,
+    _remaining_seconds,
+    _state_is_active,
+    with_delays_free_of_remote_control,
+)
 
 # Course_XX hex code labels (translations/en.json,
 # washer_cycle_table_02.state.<id>) come from several devices, cross-checked
@@ -87,7 +92,7 @@ from .operational import OPERATIONAL_STATE, _remaining_seconds, _state_is_active
 # overlapping hex values. A WD80N645OOW/EU washer-dryer's owner read six more
 # out of the app (issue #736), and a WW10M86INOA/EN's owner named BD (#798).
 # A WW9000HE's owner named its 22 codes from the panel (#635); none overlap
-# the codes above.
+# the codes above. A WF13N7510KW/NZ's owner named seven more (#1059).
 # ---------------------------------------------------------------------------
 
 # /washer/vs/0 -- wash temperature, spin speed, rinse cycle count, soil level.
@@ -219,6 +224,9 @@ def _app_locked(dial, field, options):
 
 WASHER_SETTINGS = Capability(
     href="/washer/vs/0",
+    # Sub-polled like the dryer's: on the summary batch alone, a temperature
+    # or spin change made on the panel took up to 30 s to show (#1040).
+    poll_tier="warm",
     entities=(
         # The wash-control selects self-gate on the device reporting
         # the control at all (see _wash_control_present) -- invisible on real
@@ -227,11 +235,16 @@ WASHER_SETTINGS = Capability(
         # sharing this registry without a wash surface would otherwise get.
         #
         # Options are narrowed to the selected course, as the dryer's are.
+        #
+        # A change made on the panel just after a write shows at once: the
+        # washer pushes it within a second, and holding it back for the
+        # settle window delayed it by up to a minute (#1040).
         SelectDesc(
             key="wash_temperature",
             field=_TEMPERATURE,
             icon="mdi:thermometer-water",
             entity_category="config",
+            settle_yields_to_change=True,
             options=_app_locked("temperature", _TEMPERATURE, _temperature_options),
             display_fn=_temperature_label,
             exists_fn=_wash_control_present("waterTemperature"),
@@ -245,6 +258,7 @@ WASHER_SETTINGS = Capability(
             field="x.com.samsung.da.spinLevel",
             icon="mdi:sync",
             entity_category="config",
+            settle_yields_to_change=True,
             options=_app_locked(
                 "spin",
                 "x.com.samsung.da.spinLevel",
@@ -265,6 +279,7 @@ WASHER_SETTINGS = Capability(
             field=_RINSE,
             icon="mdi:water-sync",
             entity_category="config",
+            settle_yields_to_change=True,
             options=_app_locked("rinse", _RINSE, _rinse_options),
             exists_fn=_wash_control_present("rinseCycles"),
             write_fn=lambda p, rep, href=None: (
@@ -277,6 +292,7 @@ WASHER_SETTINGS = Capability(
             field="x.com.samsung.da.soilLevel",
             icon="mdi:liquid-spot",
             entity_category="config",
+            settle_yields_to_change=True,
             options=course_narrowed_options(
                 OPTION_KIND_SOIL,
                 "x.com.samsung.da.soilLevel",
@@ -381,17 +397,16 @@ WASHER_SETTINGS = Capability(
 
 # Detergent/softener auto-dispense dosing, from the same options[] array
 # (issue #9). '<Prefix>LevelCtrl_<code>' is the selected dose quantity;
-# '<Prefix>Level2Ctrl_<code>' is a second dial (water hardness for
-# detergent, concentration for softener), matching the app's two-field
-# dispenser screens. 'Supported<Prefix>Ctrl_<hexpairs>' lists the valid raw
-# codes, same hex-pair shape as EditCourseList. '<Prefix>Alarm_<On/Off>' is
-# a low-reservoir warning flag.
+# '<Prefix>Level2Ctrl_<code>' is the concentration (1x/2x/3x) for both
+# dispensers: a WD90DG6G94BKU2 owner changed the detergent's on the panel
+# and saw this code follow (issue #1058; issue #9 had read it as water
+# hardness). The key stays detergent_water_hardness so entity IDs don't
+# move. 'Supported<Prefix>Ctrl_<hexpairs>' lists the valid raw codes, same
+# hex-pair shape as EditCourseList. '<Prefix>Alarm_<On/Off>' is a
+# low-reservoir warning flag.
 #
-# Label mapping (translations/en.json's {detergent,softener}_quantity /
-# detergent_water_hardness / softener_concentration) is an assumed reading
-# of the single issue #9 dump + screenshots, cross-checked against the
-# selected value on both dispensers, not independently verified per code --
-# revisit if a second device's dump contradicts it.
+# The quantity labels are still an assumed reading of the issue #9 dump and
+# screenshots, not verified per code.
 def _supported_level_options(resources, prefix):
     rep = resources.get("/course/vs/0") or {}
     raw = option_value(rep.get("x.com.samsung.da.options"), f"Supported{prefix}")
@@ -554,10 +569,11 @@ def _add_wash_indicator(rep):
     return raw.lower() == "on" if isinstance(raw, str) else None
 
 
-# QuickWash_<Not_Used|Off|On>: Not_Used means the model has no QuickWash at
-# all, the other two whether it is selected. Read-only; nothing writes it,
-# the app included.
-_QUICK_WASH_STATES = ("not_used", "off", "on")
+# QuickWash_<Not_Used|Off|On>: Off/On say whether it is selected. Not_Used
+# says nothing: a WW6500 with a Quick Wash 15'/30' button reports it idle and
+# while running either (issue #1080), so it binds no entity. Read-only;
+# nothing writes it, the app included.
+_QUICK_WASH_STATES = ("off", "on")
 
 
 def _quick_wash(rep):
@@ -762,8 +778,8 @@ WASHER_COURSE = Capability(
         ),
         SelectDesc(
             key="detergent_water_hardness",
-            icon="mdi:water-opacity",
-            translation_key="detergent_water_hardness",
+            icon="mdi:flask-plus-outline",
+            translation_key="detergent_concentration",
             entity_category="config",
             options=_level_options("DetergentLevel2Ctrl"),
             exists_fn=lambda rep, resources: bool(_level_options("DetergentLevel2Ctrl")(resources)),
@@ -955,10 +971,11 @@ _COMBO_PHASE_SENSORS = (
 # The shared operational state, plus what supportedProgress says about a
 # washer's own options. A dishwasher lists Prewash on every course, so these
 # stay out of the shared capability.
+_LAUNDRY_OPERATIONAL_STATE = with_delays_free_of_remote_control(OPERATIONAL_STATE)
 WASHER_OPERATIONAL_STATE = replace(
-    OPERATIONAL_STATE,
+    _LAUNDRY_OPERATIONAL_STATE,
     entities=(
-        *OPERATIONAL_STATE.entities,
+        *_LAUNDRY_OPERATIONAL_STATE.entities,
         *_COMBO_PHASE_SENSORS,
         BinarySensorDesc(
             key="pre_wash_selected",

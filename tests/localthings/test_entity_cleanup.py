@@ -11,13 +11,13 @@ from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.localthings import cleanup
 from custom_components.localthings.cleanup import (
     REMOVED_ISSUE,
     RETIRED_KEYS,
-    async_delete_removed_issues,
+    async_delete_entry_issues,
     async_notify_removed,
     async_reconcile_entities,
 )
@@ -131,6 +131,7 @@ async def test_every_fixture_keeps_every_entity_it_registers(hass, name):
             bound=discover(resources, registry.capabilities, registry.pattern_capabilities),
             discovery_resources=resources,
             discovery_canonical=lambda subdevice: resources,
+            has_href=lambda href: href in resources,
             device_key=MOCK_SERIAL,
             device_type_name=registry.name,
             subdevices=[],
@@ -581,7 +582,7 @@ async def test_a_removed_entity_an_automation_used_raises_a_repair(hass):
         ),
     }
 
-    async_delete_removed_issues(hass, entry)
+    async_delete_entry_issues(hass, entry)
     assert not _issues(hass)
 
 

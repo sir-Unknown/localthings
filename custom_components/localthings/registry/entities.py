@@ -85,6 +85,9 @@ class SamsungEntityDescription:
     # An href the entity writes to that never answers a read: the entity
     # exists only when the device has it (coordinator.has_href).
     requires_href: str | None = None
+    # The read-only fallback for a control that writes to this href: the
+    # entity exists only when the device lacks it (coordinator.has_href).
+    absent_href: str | None = None
     extra_state_attributes_fn: Callable[[dict, dict], dict[str, Any]] | None = None
     # One of cook.PARAM_*: a cook parameter the coordinator holds while an
     # idle oven can be started, instead of writing it (issue #473).
@@ -92,6 +95,12 @@ class SamsungEntityDescription:
     # False for a write the appliance takes with Remote Control off; the
     # coordinator then leaves the refusal, if any, to the appliance.
     needs_remote_control: bool = True
+    validate_fn: ValidateFn = None
+    # Revalidate under the session lock. The validator must reject incomplete
+    # snapshots when a required read fails.
+    validation_hrefs: tuple[str, ...] = ()
+    # Only a fresh reading can supply the other fields affected by this write.
+    skip_optimistic: bool = False
     # Some boards apply a write but answer 4.00; require a fresh matching GET
     # before accepting it, including a refusal of a value already set (a no-op).
     # Raw writes retain the device's response.
@@ -118,6 +127,13 @@ class SamsungEntityDescription:
     # The device can refuse a command inside a 2.04 and say so in the body,
     # {"controlResponse": {"result": false}} (AV boards).
     control_response: bool = False
+    # Overrides the family's write-settle window, for a resource the board
+    # reads back at once; None keeps the family's.
+    write_settle_s: float | None = None
+    # End the settle window early when the appliance reports a value that is
+    # neither the old one nor the one written: a change made at the appliance.
+    # Not for a board that passes through other values on the way.
+    settle_yields_to_change: bool = False
 
     def __post_init__(self) -> None:
         # Excluded is the normal state of a dynamic entity, so neither
@@ -126,6 +142,8 @@ class SamsungEntityDescription:
             self.prune_when_excluded or self.supersedes or self.replaces_siblings
         ):
             raise ValueError(f"{self.key}: registry removal can't apply to dynamic_presence")
+        if self.validation_hrefs and self.validate_fn is None:
+            raise ValueError(f"{self.key}: validation_hrefs needs validate_fn")
         if self.prune_when_excluded and self.exists_fn is None:
             raise ValueError(f"{self.key}: prune_when_excluded needs an exists_fn")
 
@@ -135,6 +153,8 @@ class SensorDesc(SamsungEntityDescription):
     device_class: str | None = None
     state_class: str | None = None
     unit: str | None = None
+    # For readings whose unit is reported on a sibling resource.
+    resource_unit_fn: Callable[[dict[str, dict]], str] | None = None
     unit_fn: Callable[[dict], str] | None = None  # overrides `unit` from the live rep, when set
     # Required by HA when device_class == 'enum'. The callable form receives
     # the coordinator's canonical href->rep snapshot and returns final sensor
@@ -176,20 +196,21 @@ class SelectDesc(SamsungEntityDescription):
     # identically to the current state and every option.
     display_fn: DisplayFn = None
     write_fn: WriteFn = None
-    validate_fn: ValidateFn = None
 
 
 @dataclass(frozen=True, kw_only=True)
 class SwitchDesc(SamsungEntityDescription):
     device_class: str | None = None
     write_fn: WriteFn = None
-    validate_fn: ValidateFn = None
 
 
 @dataclass(frozen=True, kw_only=True)
 class LightDesc(SamsungEntityDescription):
     supports_brightness: bool = False
     write_fn: WriteFn = None
+    # The device never reports this light's state: show the last command as
+    # Home Assistant's assumed state instead of a reading.
+    assumed_state: bool = False
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -199,6 +220,11 @@ class ButtonDesc(SamsungEntityDescription):
     # Home Assistant's current local time so registry modules stay HA-free.
     payload_fn: ButtonPayloadFn = None
     write_fn: WriteFn = None
+    validate_fn: ValidateFn = None
+    # Best-effort secondary write after the primary command succeeds:
+    # (payload, rep, resources) -> (path_segs, body) or None. Its failure is
+    # logged but never fails the primary command.
+    follow_up_fn: Callable[[Any, dict, dict], tuple[list[str], dict] | None] | None = None
     # The command field is accepted on POST but never appears in a readable
     # representation. Skip the coordinator's optimistic cache merge for it.
     write_only: bool = False
@@ -222,7 +248,6 @@ class NumberDesc(SamsungEntityDescription):
     # (rep, resources) -> (min, max, step), or None to fall through to the
     # per-rep overrides above -- for bounds that live on a sibling href.
     bounds_fn: Callable[[dict, dict], tuple[float, float, float] | None] | None = None
-    validate_fn: ValidateFn = None
     range_field: str | None = None  # resource field containing [min, max] list
     write_fn: WriteFn = None
 
@@ -259,6 +284,8 @@ class FanDesc(SamsungEntityDescription):
     # Composite fan entity: reads power from /power/0 and speed/support data
     # from its bound href. Payloads are (kind, value), like ClimateDesc.
     write_fn: WriteFn = None
+    # Same as LightDesc.assumed_state.
+    assumed_state: bool = False
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -324,7 +351,6 @@ class MediaPlayerDesc(SamsungEntityDescription):
     # every command, as the soundbars do.
     supported_commands_fn: Callable[[dict], frozenset[str]] | None = None
     write_fn: MediaWriteFn = None
-    validate_fn: ValidateFn = None
 
 
 @dataclass(frozen=True, kw_only=True)

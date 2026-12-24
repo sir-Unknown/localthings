@@ -8,12 +8,21 @@ back a decoded body, and `write` takes one. Everything else is forwarding.
 
 from __future__ import annotations
 
+import warnings
 from typing import cast
 
 import cbor2
 import pytest
+from OpenSSL import SSL
+from smartthings_local.protocol.auth import CertificateAuth
+from smartthings_local.protocol.dtls_session import ObserveDelivery
 
-from custom_components.localthings.transport import DecodeError, DtlsTransport
+from custom_components.localthings.config_flow import _mint_self_signed
+from custom_components.localthings.transport import (
+    DecodeError,
+    DtlsTransport,
+    ignore_pyopenssl_deprecations,
+)
 
 _SUBDEVICE_ID = "11111111-2222-3333-aaaa-555555555555"
 _COLLECTION_PATHS = [
@@ -36,6 +45,7 @@ class _FakeCoapSession:
         self.paced = 0
         self.posts: list[tuple[list[str], bytes]] = []
         self.subscribed: list[list[str]] = []
+        self.negotiated_fragment_length: int | None = None
         self.subscribe_queries: list[tuple] = []
         self.unsubscribed: list[list[str]] = []
         self.refreshed: list = []
@@ -44,8 +54,9 @@ class _FakeCoapSession:
         self.post_code = 0x44
         self.post_payload = b""
 
-    def connect(self, *, cancel=None):
+    def connect(self, *, cancel=None, **kwargs):
         self.cancel = cancel
+        self.connect_kwargs = kwargs
 
     def start_reader(self):
         self.reader_started = True
@@ -106,7 +117,41 @@ class TestLifetime:
         session = fake_of(bare)
 
         assert "local_port" not in session.kwargs
+        assert "on_observe_delivery" not in session.kwargs
+
+    def test_observe_deliveries_reach_the_consumer_whole(self, monkeypatch):
+        """on_notification would lose `registration`, which is what tells the
+        reply to a subscription from a change the appliance pushed."""
+        monkeypatch.setattr(
+            "custom_components.localthings.transport.DtlsCoapSession", _FakeCoapSession
+        )
+        deliveries: list[ObserveDelivery] = []
+        t = DtlsTransport(
+            "10.0.0.9",
+            49154,
+            cert_pem="CERT",
+            key_pem="KEY",
+            on_observe_delivery=deliveries.append,
+        )
+        t.connect()
+        session = fake_of(t)
+        reply = ObserveDelivery("/doors/vs/0", b"", registration=True)
+        session.kwargs["on_observe_delivery"](reply)
+
+        assert deliveries == [reply]
         assert "on_notification" not in session.kwargs
+        assert session.connect_kwargs == {}
+
+    def test_a_handshake_timeout_reaches_the_handshake(self, monkeypatch):
+        monkeypatch.setattr(
+            "custom_components.localthings.transport.DtlsCoapSession", _FakeCoapSession
+        )
+        quick = DtlsTransport(
+            "10.0.0.9", 49154, cert_pem="CERT", key_pem="KEY", handshake_timeout=5.0
+        )
+        quick.connect()
+
+        assert fake_of(quick).connect_kwargs == {"timeout": 5.0}
 
     def test_cancel_connect_reaches_the_handshake(self, transport):
         """The signal the handshake was given is the one cancel_connect sets."""
@@ -392,7 +437,17 @@ class TestWrite:
 
 class TestObserve:
     def test_this_transport_supports_push(self, transport):
-        assert DtlsTransport.supports_observe is True
+        assert transport.supports_observe is True
+
+    def test_no_push_under_a_negotiated_fragment_length(self, transport):
+        """Issue #1154: a subscribe sends no Block2 primer, so a first
+        notification larger than the fragment killed the session."""
+        fake_of(transport).negotiated_fragment_length = 1024
+
+        assert transport.supports_observe is False
+        with pytest.raises(NotImplementedError):
+            transport.subscribe(["course", "vs", "0"])
+        assert fake_of(transport).subscribed == []
 
     def test_subscribe_and_refresh_forward_to_the_session(self, transport):
         """observe.py hands a transport straight to ObserveRefreshTask,
@@ -557,3 +612,38 @@ class TestLargeReadCaps:
             max_blocks=4096,
         )
         assert calls == [(120.0, {"max_payload_bytes": 1 << 22, "max_blocks": 4096})]
+
+    @pytest.mark.parametrize("path", _COLLECTION_PATHS)
+    def test_a_large_read_forwards_caps_to_batch_fallback_and_cached_batch(
+        self, transport, monkeypatch, path
+    ):
+        calls = []
+        batch = [{"href": "/power/vs/0", "rep": {"x.com.samsung.da.power": "On"}}]
+
+        def get(path_segs, query=(), timeout=None, **caps):
+            calls.append((tuple(query), caps))
+            return 0x45, cbor2.dumps(batch if query else {"links": []})
+
+        monkeypatch.setattr(fake_of(transport), "get", get)
+        expected_caps = {"max_payload_bytes": 1 << 22, "max_blocks": 4096}
+
+        code, body = transport.read(path, timeout=120.0, **expected_caps)
+        assert (code, body) == (0x45, batch)
+        assert calls == [((), expected_caps), (("if=oic.if.b",), expected_caps)]
+
+        calls.clear()
+        code, body = transport.read(path, timeout=120.0, **expected_caps)
+        assert (code, body) == (0x45, batch)
+        assert calls == [(("if=oic.if.b",), expected_caps)]
+
+
+def test_loading_the_certificate_warns_nothing_but_other_warnings_still_show():
+    """#1240: every handshake logged two pyOpenSSL deprecations."""
+    auth = CertificateAuth.from_memory(*_mint_self_signed(_SUBDEVICE_ID))
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        ignore_pyopenssl_deprecations()
+        auth.configure_context(SSL.Context(SSL.DTLS_METHOD))
+        warnings.warn("something else", DeprecationWarning, stacklevel=1)
+
+    assert [str(w.message) for w in caught] == ["something else"]

@@ -4,7 +4,7 @@ from custom_components.localthings.registry.adapter import flatten
 from custom_components.localthings.registry.by_type import for_device_by_model, resolve
 from custom_components.localthings.registry.capabilities import dryer, ignored
 from custom_components.localthings.registry.discovery import discover
-from custom_components.localthings.registry.entities import SelectDesc, SensorDesc
+from custom_components.localthings.registry.entities import ButtonDesc, SelectDesc, SensorDesc
 from tests.conftest import _load_device
 
 
@@ -78,7 +78,7 @@ def test_job_beginning_status_reads_current_status():
     """The dump carries x.com.samsung.da.currentStatus (not the old
     jobBeginingStatus field the dryer descriptor used to read), so the sensor
     is populated instead of blank."""
-    assert _state()["job_beginning_status"] == "None"  # the dump's currentStatus value
+    assert _state()["job_beginning_status"] == "none"  # the dump's "None", lower-cased
 
 
 def test_power_watts_gated_for_dead_sentinel():
@@ -129,6 +129,28 @@ def test_awm_m64_dryer_reads_its_course_table_from_st_washercourse():
     unnamed = {"52", "31", "0d"}
     assert codes - unnamed <= named
     assert unnamed.isdisjoint(named)
+
+
+def test_dv8000ck_dryer_uses_model_variant_catalog():
+    """0d Rack Dry / 48 Room Care+ were confirmed on a DV22DB8790BE
+    (DV8000CK) only, so they live in a model variant of Table_03 rather
+    than the shared catalog other Table_03 dryers read."""
+    from custom_components.localthings.catalog import translated_states
+
+    desc = next(
+        e for e in dryer.DRYER_COURSE.entities if e.key == "cycle" and isinstance(e, SelectDesc)
+    )
+    resources = {
+        "/st/dryercourse/vs/0": {"x.com.samsung.da.st.courseTable": "Table_03"},
+        "/information/vs/0": {
+            "x.com.samsung.da.description": "DA_WM_TP1_21_COMMON_DV8000CK/DD00-0000000_0001"
+        },
+    }
+    assert desc.translation_key(resources) == "dryer_cycle_table_03_dv8000ck"
+    variant = translated_states("select", "dryer_cycle_table_03_dv8000ck")
+    assert {"0d", "48"} <= variant
+    shared = translated_states("select", "dryer_cycle_table_03")
+    assert not {"0d", "48"} & shared
 
 
 def test_st_dryercourse_table_wins_over_st_washercourse():
@@ -226,6 +248,17 @@ class TestDampAlert:
 
     def test_write_needs_a_populated_options_array(self):
         assert self._desc().write_fn("On", {}) is None
+
+    def test_reads_the_setting_beside_a_shared_prefix_status(self):
+        """See common._SHARED_PREFIX_SETTINGS."""
+        rep = {"x.com.samsung.da.options": ["MixedLoadBell_Nothing", "MixedLoadBell_Enable"]}
+        assert self._desc().rep_fn(rep) is True
+        rep = {"x.com.samsung.da.options": ["MixedLoadBell_Detected", "MixedLoadBell_Disable"]}
+        assert self._desc().rep_fn(rep) is False
+
+    def test_only_a_status_reads_unknown(self):
+        rep = {"x.com.samsung.da.options": ["MixedLoadBell_Nothing", "Course_01"]}
+        assert self._desc().rep_fn(rep) is None
 
 
 class TestWrinklePreventActive:
@@ -372,14 +405,11 @@ def test_gas_dryer_type_is_named():
 def test_the_tp6x_dryer_labels_its_cycles_from_dryer_table_00():
     """#888: the DV80M8214AW serves no course table, so its cycle select
     showed raw codes such as 93 (Iron Dry) until the family declared one."""
-    from custom_components.localthings.legacy_http import course_table
     from custom_components.localthings.registry.by_type import resolve
     from custom_components.localthings.registry.discovery import discover
     from tests.conftest import _load_device
 
     resources = _load_device("dryer_tp6x_8888")
-    family = resources["/information/vs/0"]["x.com.samsung.da.description"]
-    resources.update(course_table(family))
     registry = resolve(resources)
     assert registry is not None and registry.name == "dryer"
     bound = discover(resources, registry.capabilities, registry.pattern_capabilities)
@@ -453,3 +483,34 @@ def test_awm_m64_dryer_binds_its_sound_and_panel_resources():
     assert state["sound_tone"] == "1"
     assert state["sound_volume"] == 7
     assert state["sound_output"] == "speaker"
+
+
+def test_a_dryer_gets_the_washers_diagnosis_button():
+    """The DV90DB7845GEU4 serves the washer's /diagnosis/vs/0 (#1017): the
+    button is added and the sensor keeps its key."""
+    resources = _load_device("dryer_dv90db7845geu4")
+    reg = resolve(resources, device_types=("oic.wk.d", "oic.d.dryer"))
+    assert reg is not None
+    bound = discover(resources, reg.capabilities, reg.pattern_capabilities)
+    keys = {b.desc.key for b in bound if b.href == "/diagnosis/vs/0"}
+    assert keys == {"diagnosis", "diagnosis_start"}
+    button = next(b.desc for b in bound if b.desc.key == "diagnosis_start")
+    assert isinstance(button, ButtonDesc) and button.write_fn is not None
+    assert button.write_fn("Start", {}) == (
+        ["diagnosis", "vs", "0"],
+        {"x.com.samsung.da.diagnosisStart": "Start"},
+    )
+
+
+def test_the_diagnosis_button_stays_off_unconfirmed_dryer_boards():
+    """Only the DA_WM_TP1_21 board's start write is matched to the washer's (#1017)."""
+    resources = _load_device("dryer_tp6x_8888")
+    reg = resolve(resources)
+    assert reg is not None
+    bound = discover(resources, reg.capabilities, reg.pattern_capabilities)
+    keys = {b.desc.key for b in bound if b.href == "/diagnosis/vs/0"}
+    assert "diagnosis" in keys
+    assert any(
+        b.desc.key == "diagnosis_start" and b.desc.exists_fn and not b.desc.exists_fn({}, resources)
+        for b in bound
+    )

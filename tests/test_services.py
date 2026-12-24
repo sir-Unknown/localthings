@@ -29,7 +29,7 @@ from homeassistant.exceptions import (
 )
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import MockConfigEntry, MockUser
+from pytest_homeassistant.common import MockConfigEntry, MockUser
 
 from custom_components.localthings.config_flow import LocalThingsOptionsFlow
 from custom_components.localthings.const import (
@@ -45,6 +45,7 @@ from custom_components.localthings.const import (
     TRANSPORT_LEGACY_HTTP,
 )
 from custom_components.localthings.coordinator import LocalThingsCoordinator
+from custom_components.localthings.devices import device_info_get
 from custom_components.localthings.entity import LocalThingsEntity, entity_unique_id
 from custom_components.localthings.registry.capabilities import cook
 from custom_components.localthings.registry.encode import TYPE_KEY, from_json_safe
@@ -136,7 +137,7 @@ def device_id(hass: HomeAssistant, coordinator: LocalThingsCoordinator) -> str:
     dev_reg = dr.async_get(hass)
     device = dev_reg.async_get_or_create(
         config_entry_id=coordinator._entry.entry_id,
-        identifiers=coordinator.device_info["identifiers"],
+        identifiers=device_info_get(coordinator.device_info, "identifiers"),
     )
     return device.id
 
@@ -211,6 +212,24 @@ async def test_write_resource_posts_in_order_with_exact_bodies(hass, coordinator
         assert result["code"] == "2.04"
         assert result["accepted"] is True
     coordinator.async_request_refresh.assert_awaited_once()
+
+
+async def test_write_resource_refuses_a_query_before_writing(hass, coordinator, device_id):
+    """#955: '?if=' rode along as part of the path and its readback was
+    cached as a resource of its own."""
+    fake = _FakeSession(post_code=0x44)
+    coordinator._session = fake
+
+    writes = [
+        {"href": "/mode/vs/0", "payload": {"a": 1}},
+        {"href": "/file/transfer/vs/0?if=oic.if.a", "payload": {"b": 2}},
+    ]
+    with pytest.raises(ServiceValidationError) as err:
+        await _call_write(hass, device_id, writes=writes)
+
+    assert err.value.translation_key == "write_href_query"
+    assert fake.post_calls == []
+    assert "/file/transfer/vs/0?if=oic.if.a" not in coordinator.last_resources
 
 
 async def test_write_resource_settle_honored_between_writes(hass, coordinator, device_id):
@@ -549,7 +568,7 @@ async def test_write_resource_translates_href_for_indexed_subdevice(hass, coordi
     dev_reg = dr.async_get(hass)
     device = dev_reg.async_get_or_create(
         config_entry_id=coordinator._entry.entry_id,
-        identifiers=coordinator.device_info_for(sub)["identifiers"],
+        identifiers=device_info_get(coordinator.device_info_for(sub), "identifiers"),
     )
     fake = _FakeSession()
     coordinator._session = fake
@@ -578,7 +597,7 @@ async def test_write_resource_normalizes_href_before_subdevice_translation(hass,
     dev_reg = dr.async_get(hass)
     device = dev_reg.async_get_or_create(
         config_entry_id=coordinator._entry.entry_id,
-        identifiers=coordinator.device_info_for(sub)["identifiers"],
+        identifiers=device_info_get(coordinator.device_info_for(sub), "identifiers"),
     )
     fake = _FakeSession()
     coordinator._session = fake
@@ -601,7 +620,7 @@ async def test_write_resource_verified_is_keyed_by_canonical_href_for_subdevice(
     dev_reg = dr.async_get(hass)
     device = dev_reg.async_get_or_create(
         config_entry_id=coordinator._entry.entry_id,
-        identifiers=coordinator.device_info_for(sub)["identifiers"],
+        identifiers=device_info_get(coordinator.device_info_for(sub), "identifiers"),
     )
     fake = _FakeSession()
     fake.queue_get("/mode/vs/1", {"x": 1})
@@ -1088,6 +1107,38 @@ async def test_read_resource_still_answers_an_admin_user(
     assert response["resources"]["/mode/vs/0"] == {"x.field": "cached"}
 
 
+@pytest.mark.parametrize("user_kind", ["admin", "owner"])
+@pytest.mark.parametrize(
+    ("service", "data"),
+    [
+        (SERVICE_READ_RESOURCE, {}),
+        (SERVICE_WRITE_RESOURCE, {"writes": [{"href": "/mode/vs/0", "payload": {"x": 1}}]}),
+        (SERVICE_OBSERVE_RESOURCE, {"href": "/mode/vs/0", "duration": 1}),
+    ],
+)
+async def test_raw_actions_refuse_an_inactive_admin_user(
+    hass, coordinator, device_id, hass_admin_user, hass_owner_user, user_kind, service, data
+):
+    fake = _FakeSession()
+    coordinator._session = fake
+    user = {"admin": hass_admin_user, "owner": hass_owner_user}[user_kind]
+    user.is_active = False
+
+    with pytest.raises(Unauthorized):
+        await hass.services.async_call(
+            DOMAIN,
+            service,
+            data,
+            target={"device_id": device_id},
+            blocking=True,
+            return_response=True,
+            context=Context(user_id=user.id),
+        )
+
+    assert fake.get_calls == []
+    assert fake.post_calls == []
+
+
 # ----------------------------------------------------------------------
 # Options-flow debug panel, rewired onto write_resource (issue #300)
 # ----------------------------------------------------------------------
@@ -1198,7 +1249,7 @@ async def test_write_resource_never_rewrites_a_batchs_inner_hrefs_for_a_subdevic
     dev_reg = dr.async_get(hass)
     device = dev_reg.async_get_or_create(
         config_entry_id=coordinator._entry.entry_id,
-        identifiers=coordinator.device_info_for(sub)["identifiers"],
+        identifiers=device_info_get(coordinator.device_info_for(sub), "identifiers"),
     )
     fake = _FakeSession()
     coordinator._session = fake
@@ -1861,7 +1912,7 @@ async def test_cooking_cannot_use_another_cavity_permission(
     coordinator.bound.append(sibling_bound)
     sibling_device = dr.async_get(hass).async_get_or_create(
         config_entry_id=coordinator._entry.entry_id,
-        identifiers=coordinator.device_info_for(subdevice)["identifiers"],
+        identifiers=device_info_get(coordinator.device_info_for(subdevice), "identifiers"),
     )
     sibling_unique_id = entity_unique_id(coordinator.device_key, sibling_bound)
     sibling_button = er.async_get(hass).async_get_or_create(

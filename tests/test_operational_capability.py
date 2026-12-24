@@ -1,6 +1,7 @@
 """Unit tests for operational state capabilities."""
 
 from datetime import UTC, datetime, time, timedelta
+from typing import ClassVar
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -445,3 +446,104 @@ def test_device_reporting_no_delay_key_at_all_writes_the_end_key():
     assert result is not None
     _path, body = result
     assert body == {"x.com.samsung.da.delayEndTime": "01:30:00"}
+
+
+class TestDelayName:
+    """Issue #1078: laundry's delay is named "Delay end", without a new key."""
+
+    @staticmethod
+    def _key(rep):
+        from custom_components.localthings.registry.capabilities.operational import (
+            OPERATIONAL_STATE,
+        )
+
+        desc = next(
+            e
+            for e in OPERATIONAL_STATE.entities
+            if e.key == "delay_start_hours" and isinstance(e, NumberDesc)
+        )
+        return desc.translation_key({"/operational/state/vs/0": rep})
+
+    def test_laundry_reporting_delay_end_time(self):
+        assert self._key({"x.com.samsung.da.delayEndTime": "00:00:00"}) == "delay_end_hours"
+
+    def test_ww6500_reporting_neither_field_writes_delay_end(self):
+        assert self._key({"x.com.samsung.da.state": "Ready"}) == "delay_end_hours"
+
+    def test_dishwasher_reporting_delay_start_time(self):
+        assert self._key({"x.com.samsung.da.delayStartTime": "00:00:00"}) == "delay_start_hours"
+
+    def test_no_reading_yet_keeps_the_old_name(self):
+        assert self._key({}) == "delay_start_hours"
+
+
+class TestDelaywashFinish:
+    """#1128: a DA_WM_TP1_21_COMMON keeps the programme length in
+    remainingTime during Delaywash, while delayEndTime counts to the end."""
+
+    REP: ClassVar[dict[str, str]] = {
+        "x.com.samsung.da.state": "Run",
+        "x.com.samsung.da.progress": "Delaywash",
+        "x.com.samsung.da.remainingTime": "03:09:00",
+        "x.com.samsung.da.delayEndTime": "11:41:00",
+    }
+
+    def _desc(self, key):
+        return next(e for e in OPERATIONAL_STATE.entities if e.key == key)
+
+    def test_completion_minutes_count_to_the_delayed_finish(self):
+        assert self._desc("completion_minutes").rep_fn(self.REP) == 11 * 60 + 41
+
+    def test_finish_time_is_the_delayed_finish(self):
+        before = datetime.now(UTC)
+        finish = self._desc("finish_time").rep_fn(self.REP)
+        assert finish is not None
+        assert timedelta(hours=11, minutes=40) <= finish - before <= timedelta(hours=11, minutes=42)
+
+    def test_finish_anchor_follows_the_delay(self):
+        from custom_components.localthings.finish import FinishAnchors
+
+        anchors = FinishAnchors()
+        now = datetime(2026, 12, 18, 16, 34, tzinfo=UTC)
+        anchors.observe("/operational/state/vs/0", self.REP, "poll", now)
+        field = anchors.field("/operational/state/vs/0")
+        assert field is not None
+        assert field["finish"] == now + timedelta(hours=11, minutes=41)
+
+    def test_once_the_cycle_runs_remaining_time_counts(self):
+        rep = {
+            **self.REP,
+            "x.com.samsung.da.progress": "Wash",
+            "x.com.samsung.da.remainingTime": "00:59:00",
+            "x.com.samsung.da.delayEndTime": "00:00:00",
+        }
+        assert self._desc("completion_minutes").rep_fn(rep) == 59
+
+    def test_a_delay_of_zero_keeps_remaining_time(self):
+        rep = {**self.REP, "x.com.samsung.da.delayEndTime": "00:00:00"}
+        assert self._desc("completion_minutes").rep_fn(rep) == 3 * 60 + 9
+
+
+@pytest.mark.parametrize("key", ["delay_start_hours", "delay_finish_at"])
+def test_laundry_delay_writes_waive_remote_control(key):
+    """Washers and dryers write a delay with Smart Control off (see
+    with_delays_free_of_remote_control); dishwashers and air dressers still need it."""
+    from custom_components.localthings.registry.by_type.air_dresser import REGISTRY as AIR_DRESSER
+    from custom_components.localthings.registry.by_type.dishwasher import REGISTRY as DISHWASHER
+    from custom_components.localthings.registry.by_type.dryer import REGISTRY as DRYER
+    from custom_components.localthings.registry.by_type.washer import REGISTRY as WASHER
+
+    def desc(registry, wanted):
+        return next(
+            e
+            for caps in registry.capabilities.values()
+            for cap in caps
+            for e in cap.entities
+            if e.key == wanted
+        )
+
+    for registry in (WASHER, DRYER):
+        assert desc(registry, key).needs_remote_control is False
+        assert desc(registry, "start").needs_remote_control is True
+    for registry in (DISHWASHER, AIR_DRESSER):
+        assert desc(registry, key).needs_remote_control is True

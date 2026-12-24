@@ -32,6 +32,7 @@ from custom_components.localthings.registry.adapter import flatten
 from custom_components.localthings.registry.by_type import (
     airconditioner,
     for_device_by_model,
+    resolve,
 )
 from custom_components.localthings.registry.capabilities.airconditioner import (
     HREF_AIRFLOW,
@@ -383,6 +384,55 @@ def test_auto_clean_cycle_stop_needs_stop_in_supported_status():
     )
 
 
+def test_auto_clean_start_writes_status_start():
+    """Writing status Start to /option/autoclean/vs/0 ran a full cycle on a
+    switched-off TP1X_LNX-AC-RAC-01001 and left settingStatus On."""
+    desc = _desc(_load_device("airconditioner_lnx_rac_heatpump"), "auto_clean_start")
+    assert desc is not None
+    assert desc.write_fn(desc.payload, {}) == (
+        ["option", "autoclean", "vs", "0"],
+        {"x.com.samsung.da.status": "Start"},
+    )
+
+
+def test_auto_clean_start_needs_start_in_supported_status():
+    resources = _load_device("airconditioner_lnx_rac_heatpump")
+    autoclean = dict(resources["/option/autoclean/vs/0"])
+    autoclean["x.com.samsung.da.supportedStatus"] = ["Stop"]
+    assert _desc({**resources, "/option/autoclean/vs/0": autoclean}, "auto_clean_start") is None
+
+
+def test_auto_clean_start_is_refused_while_the_unit_is_on():
+    """A heating TP1X_LNX-AC-RAC-01001 answered the write and ran nothing."""
+    desc = _desc(_load_device("airconditioner_lnx_rac_heatpump"), "auto_clean_start")
+    assert desc is not None and desc.validate_fn is not None
+    off = {"/power/0": {"value": False}}
+    on = {"/power/vs/0": {"x.com.samsung.da.power": "On"}}
+    assert desc.validate_fn("Start", {}, off) is None
+    assert desc.validate_fn("Start", {}, on) == "cleaning_requires_off"
+    assert desc.validate_fn("Start", {}, {**off, **on}) == "cleaning_power_updating"
+    assert desc.validate_fn("Start", {}, {}) == "cleaning_power_unknown"
+
+
+@pytest.mark.parametrize("fixture", ["dehumidifier", "dehumidifier_tp1x_dhm01001"])
+def test_dehumidifiers_keep_auto_clean_without_the_start_button(fixture):
+    """Both list Start, and Start was only tried on air conditioners."""
+    resources = _load_device(fixture)
+    assert "Start" in resources["/option/autoclean/vs/0"]["x.com.samsung.da.supportedStatus"]
+    registry = resolve(resources)
+    assert registry is not None and registry.name == "dehumidifier"
+    keys = {
+        b.desc.key
+        for b in discover(resources, registry.capabilities, registry.pattern_capabilities)
+    }
+    assert "auto_clean_start" not in keys
+    assert {"auto_clean", "auto_clean_cycle_stop"} <= keys
+
+
+def test_legacy_boards_get_no_start_button():
+    assert _desc(_load_device(FIXTURE), "auto_clean_start") is None
+
+
 def test_legacy_boards_get_only_the_token_stop():
     """No board on record carries both, so no appliance shows two stop buttons."""
     assert _desc(_load_device(FIXTURE), "auto_clean_cycle_stop") is None
@@ -579,6 +629,49 @@ async def test_turning_on_in_the_last_mode_still_sets_the_temperature():
         ("power", True),
         ("temperature_ocf", 20),
     ]
+
+
+async def test_turning_off_with_a_temperature_writes_both():
+    """#964: the setpoint was dropped without an error."""
+    resources = _load_device(FIXTURE)
+    coordinator = _FakeCoordinator(resources)
+
+    await _climate(resources, coordinator).async_set_temperature(
+        hvac_mode=HVACMode.OFF, temperature=20
+    )
+
+    assert [payload for _, payload in coordinator.commands] == [
+        ("temperature_ocf", 20),
+        ("power", False),
+    ]
+    # A refresh in between would leave the unit running until the poll ends.
+    assert coordinator.unrefreshed == [("temperature_ocf", 20)]
+
+
+async def test_a_unit_already_off_ignores_a_refused_setpoint():
+    resources = _load_device(FIXTURE)
+    coordinator = _FakeCoordinator(resources)
+    coordinator.fail_next = [("temperature_ocf", 20)]
+
+    await _climate(resources, coordinator).async_set_temperature(
+        hvac_mode=HVACMode.OFF, temperature=20
+    )
+
+    assert coordinator.commands[-1][1] == ("power", False)
+
+
+async def test_a_refused_setpoint_still_turns_the_unit_off():
+    resources = _load_device(FIXTURE)
+    resources["/power/vs/0"]["x.com.samsung.da.power"] = "On"
+    coordinator = _FakeCoordinator(resources)
+    coordinator.fail_next = [("temperature_ocf", 20)]
+
+    with pytest.raises(HomeAssistantError):
+        await _climate(resources, coordinator).async_set_temperature(
+            hvac_mode=HVACMode.OFF, temperature=20
+        )
+
+    assert coordinator.commands[-1][1] == ("power", False)
 
 
 def test_preset_comes_from_the_comode_token():

@@ -1,6 +1,21 @@
 {
   "entity": {
     "binary_sensor": {
+      "compressor": {
+        "name": "Compressor running"
+      },
+      "water_pump": {
+        "name": "Water pump running"
+      },
+      "backup_heater": {
+        "name": "Backup heater running"
+      },
+      "dhw_flow": {
+        "name": "DHW water flow"
+      },
+      "zone1_flow": {
+        "name": "Zone 1 water flow"
+      },
       "auto_clean_running": {
         "name": "Auto clean running"
       },
@@ -131,7 +146,7 @@
         "name": "Pre-wash selected"
       },
       "delay_wash_set": {
-        "name": "Delayed start set"
+        "name": "Delay end set"
       },
       "stick_ble_connected": {
         "name": "Stick BLE connected"
@@ -234,6 +249,9 @@
       "diagnosis_start": {
         "name": "Start diagnosis"
       },
+      "auto_clean_start": {
+        "name": "Start auto clean"
+      },
       "auto_clean_stop": {
         "name": "Stop auto clean"
       },
@@ -254,6 +272,9 @@
       },
       "filter_reset": {
         "name": "Reset water filter"
+      },
+      "freeze_wash_start": {
+        "name": "Start Freeze Wash"
       },
       "filter_time_reset": {
         "name": "Reset filter time"
@@ -341,6 +362,9 @@
             }
           }
         }
+      },
+      "hood_fan": {
+        "name": "Hood fan"
       }
     },
     "light": {
@@ -355,6 +379,9 @@
       },
       "drum_light": {
         "name": "Drum light"
+      },
+      "hood_light": {
+        "name": "Hood light"
       }
     },
     "number": {
@@ -363,6 +390,9 @@
       },
       "delay_start_hours": {
         "name": "Delay start"
+      },
+      "delay_end_hours": {
+        "name": "Delay end"
       },
       "dispense_capacity": {
         "name": "Dispense capacity"
@@ -417,6 +447,9 @@
       },
       "channel_level_center": {
         "name": "Center level"
+      },
+      "channel_level_front": {
+        "name": "Front level"
       },
       "channel_level_front_top": {
         "name": "Front top level"
@@ -574,12 +607,12 @@
           "03": "High"
         }
       },
-      "detergent_water_hardness": {
-        "name": "Detergent water hardness",
+      "detergent_concentration": {
+        "name": "Detergent concentration",
         "state": {
-          "01": "Soft",
-          "02": "Medium",
-          "03": "Hard"
+          "01": "1x",
+          "02": "2x",
+          "03": "3x"
         }
       },
       "dishwasher_cycle": {
@@ -604,7 +637,9 @@
           "a8": "Express",
           "8c": "Extra Silence",
           "88": "Self Clean",
-          "87": "Rinse Only"
+          "87": "Rinse Only",
+          "01": "Pre-wash",
+          "13": "Drinkware"
         }
       },
       "dishwasher_cycle_dw8700b": {
@@ -631,6 +666,26 @@
           "88": "Self Clean",
           "87": "Rinse Only",
           "01": "Pre-wash"
+        }
+      },
+      "dishwasher_cycle_dw8000f": {
+        "name": "Cycle",
+        "state": {
+          "83": "Normal",
+          "0e": "AI Wash",
+          "07": "Self clean",
+          "06": "Baby bottle",
+          "0a": "Steam soak",
+          "0b": "Rinse dry",
+          "03": "Dry only",
+          "8e": "Plastic",
+          "80": "Delicate",
+          "04": "Upper express",
+          "14": "Quick",
+          "05": "Cold rinse",
+          "a7": "Intensive",
+          "13": "Drinkware",
+          "0f": "Night"
         }
       },
       "dispense_type": {
@@ -680,7 +735,19 @@
           "b0": "Accessory",
           "92": "Air Wash",
           "b4": "Outdoor Care",
-          "95": "Time Dry"
+          "95": "Time Dry",
+          "f1": "Cotton",
+          "2c": "Synthetics",
+          "23": "Delicates",
+          "ce": "Bedding",
+          "56": "Towels",
+          "24": "Time Dry",
+          "25": "Quick Dry",
+          "ec": "Shirts",
+          "0b": "Air Refresh",
+          "0d": "Air Bedding Care",
+          "0c": "Air Sanitize",
+          "87": "Rack Dry"
         }
       },
       "dryer_cycle_table_03": {
@@ -817,6 +884,18 @@
           "cv_ttype_kimchi_cold": "Kimchi, strong"
         }
       },
+      "rinse_aid_dose": {
+        "name": "Rinse aid dose",
+        "state": {
+          "0": "Off",
+          "1": "Very low",
+          "2": "Low",
+          "3": "Medium low",
+          "4": "Medium",
+          "5": "High",
+          "6": "Very high"
+        }
+      },
       "heated_dry": {
         "name": "Smart Dry",
         "state": {
@@ -850,6 +929,13 @@
         "state": {
           "low": "Low",
           "high": "High"
+        }
+      },
+      "range_temperature_unit": {
+        "name": "Temperature unit",
+        "state": {
+          "celsius": "°C",
+          "fahrenheit": "°F"
         }
       },
       "cooking_mode": {
@@ -1071,7 +1157,14 @@
           "medium": "Medium",
           "high": "High",
           "extra_low": "Extra low",
-          "extra_high": "Extra high"
+          "extra_high": "Extra high",
+          "400": "400 rpm",
+          "600": "600 rpm",
+          "800": "800 rpm",
+          "1000": "1000 rpm",
+          "1200": "1200 rpm",
+          "1400": "1400 rpm",
+          "1600": "1600 rpm"
         }
       },
       "dryer_temperature": {
@@ -1094,7 +1187,16 @@
           "warm": "Warm",
           "hot": "Hot",
           "extra_hot": "Extra hot",
-          "tap_cold": "Tap cold"
+          "tap_cold": "Tap cold",
+          "20": "20 °C",
+          "30": "30 °C",
+          "40": "40 °C",
+          "60": "60 °C",
+          "70": "70 °C",
+          "75": "75 °C",
+          "80": "80 °C",
+          "90": "90 °C",
+          "95": "95 °C"
         }
       },
       "washer_cycle_table_00": {
@@ -1181,7 +1283,14 @@
           "dc": "15' Quick Wash",
           "e3": "Daily Wash",
           "e4": "Anti Allergen",
-          "e7": "Speed Wash+Dry"
+          "e7": "Speed Wash+Dry",
+          "be": "Cotton",
+          "bf": "Wool",
+          "c2": "Baby Care",
+          "e5": "Towels",
+          "c3": "Outdoor",
+          "c1": "Power Bubble",
+          "3c": "Energy Saving"
         }
       },
       "washer_cycle_table_02": {
@@ -1301,7 +1410,11 @@
           "ad": "AI OptiWash+Dry",
           "59": "Perm Press",
           "a8": "Time Dry",
-          "aa": "Air Fluff"
+          "aa": "Air Fluff",
+          "92": "Jeans",
+          "91": "Energy Saving",
+          "4f": "Eco Tub Clean",
+          "4d": "Power Tub Clean"
         }
       },
       "washer_dry_level": {
@@ -1443,6 +1556,14 @@
           "aiindirect": "AI indirect"
         }
       },
+      "motion_detect_wind": {
+        "name": "Motion-detect wind mode",
+        "state": {
+          "off": "Off",
+          "direct": "Direct",
+          "indirect": "Indirect"
+        }
+      },
       "wash_zone": {
         "name": "Wash zone",
         "state": {
@@ -1573,9 +1694,104 @@
       },
       "horizontal_angle": {
         "name": "Horizontal vane angle"
+      },
+      "erv_mode": {
+        "name": "Mode",
+        "state": {
+          "auto": "Auto",
+          "heatex": "Heat exchange",
+          "bypass": "Bypass",
+          "sleep": "Sleep"
+        }
+      },
+      "erv_fan_speed": {
+        "name": "Fan speed"
+      },
+      "dryer_cycle_table_03_dv8000ck": {
+        "name": "Cycle",
+        "state": {
+          "01": "Normal",
+          "06": "Time dry",
+          "16": "Cotton",
+          "17": "Super Speed",
+          "18": "Synthetics",
+          "19": "Delicates",
+          "20": "Iron dry",
+          "21": "Hygiene Care",
+          "22": "Silent Dry",
+          "23": "Quick Dry 35'",
+          "24": "Cool air",
+          "25": "Warm air",
+          "26": "Air wash",
+          "27": "Time dry",
+          "29": "AI Dry",
+          "2a": "Hygiene Care+",
+          "1a": "Wool",
+          "1b": "Bedding",
+          "1c": "Shirts",
+          "43": "Shirts",
+          "1d": "Towels",
+          "1e": "Outdoor",
+          "1f": "Mixed load",
+          "2b": "Self Tub Dry",
+          "4c": "Air Refresh",
+          "51": "Eco Cotton",
+          "53": "AI Dry+",
+          "4e": "Self Dry",
+          "02": "AI Dry",
+          "03": "Super Speed",
+          "05": "Bedding",
+          "07": "Delicates",
+          "09": "Shirts",
+          "0b": "Padding Care",
+          "0c": "Outdoor Water-Repellent Care",
+          "0e": "Towels",
+          "0f": "Wool",
+          "11": "Cool air",
+          "28": "Interior Hot Air Sanitize",
+          "37": "Blouses",
+          "38": "Iron dry",
+          "39": "Room Dehumidify",
+          "3a": "Hygiene Care",
+          "3b": "Bedding/Dust Off",
+          "3c": "Activewear",
+          "3d": "Denim",
+          "2f": "Heavy Duty",
+          "30": "Activewear",
+          "32": "Perm Press",
+          "33": "Steam Sanitize+",
+          "34": "Steam Refresh",
+          "35": "Wrinkle Away",
+          "36": "Air Fluff",
+          "3e": "Small Load",
+          "2e": "Eco Normal",
+          "42": "Refresh",
+          "44": "Quick Dry",
+          "47": "Pet Care Dry",
+          "0d": "Rack Dry",
+          "48": "Room Care+"
+        }
       }
     },
     "sensor": {
+      "flow_temperature": {
+        "name": "Water outlet temperature"
+      },
+      "return_temperature": {
+        "name": "Water inlet temperature"
+      },
+      "flow_rate": {
+        "name": "Water flow rate"
+      },
+      "water_pressure": {
+        "name": "Water pressure"
+      },
+      "outdoor_operating_mode": {
+        "name": "Outdoor operating mode",
+        "state": {
+          "heating": "Heating"
+        }
+      },
       "welcome_lighting_sense_level": {
         "name": "Welcome lighting sense level",
         "state": {
@@ -1607,7 +1823,10 @@
         "name": "Air sensing state"
       },
       "alarm_code": {
-        "name": "Alarm code"
+        "name": "Alarm code",
+        "state": {
+          "none": "None"
+        }
       },
       "auto_ventilation_action": {
         "name": "Auto ventilation action"
@@ -1634,6 +1853,7 @@
         "name": "Connection mode",
         "state": {
           "observe": "Push (observe)",
+          "partial": "Partial push",
           "poll": "Polling"
         }
       },
@@ -1772,7 +1992,6 @@
       "quick_wash": {
         "name": "Quick wash",
         "state": {
-          "not_used": "Not available",
           "off": "Off",
           "on": "On"
         }
@@ -1854,7 +2073,10 @@
         "name": "{instance_name} temperature"
       },
       "job_beginning_status": {
-        "name": "Job beginning status"
+        "name": "Job beginning status",
+        "state": {
+          "none": "None"
+        }
       },
       "last_air_sensing_level": {
         "name": "Last air sensing level"
@@ -1954,7 +2176,7 @@
           "finish": "Finished",
           "steaming": "Steaming",
           "airwashing": "Air washing",
-          "aidrying": "Drying",
+          "aidrying": "AI drying",
           "drying": "Drying",
           "dryingwithdooropen": "Venting",
           "cooling": "Cooling",
@@ -2419,6 +2641,9 @@
       "air_purify": {
         "name": "Air purification"
       },
+      "humidifier": {
+        "name": "Humidifier"
+      },
       "auto_clean": {
         "name": "Auto clean"
       },
@@ -2692,6 +2917,9 @@
       "auto_power_down": {
         "name": "Auto power down"
       },
+      "sound_grouping": {
+        "name": "Sound grouping"
+      },
       "auto_update": {
         "name": "Auto update"
       },
@@ -2730,6 +2958,12 @@
       },
       "ai_energy_mode": {
         "name": "AI Energy Mode"
+      },
+      "erv_power": {
+        "name": "Ventilation"
+      },
+      "front_vent": {
+        "name": "Front vent"
       }
     },
     "time": {
@@ -2816,25 +3050,29 @@
         "title": "Add Samsung appliance",
         "description": "Enter the IP address of your Samsung appliance. LocalThings sets it up automatically with a self-signed certificate — most appliances need nothing else.",
         "data": {
-          "host": "IP address"
+          "host": "IP address",
+          "use_max_fragment_length": "Use max_fragment_length"
         },
         "data_description": {
-          "host": "Local IP address of your Samsung appliance (e.g. 192.168.1.50)."
+          "host": "Local IP address of your Samsung appliance (e.g. 192.168.1.50).",
+          "use_max_fragment_length": "For appliances that drop off Wi-Fi during setup. Setup already tries it by itself after a handshake times out; tick this to use it from the start."
         }
       },
       "user_reuse": {
         "title": "Add Samsung appliance",
         "description": "Enter the IP address of your Samsung appliance. The CA credentials from an existing LocalThings appliance will be reused.",
         "data": {
-          "host": "IP address"
+          "host": "IP address",
+          "use_max_fragment_length": "Use max_fragment_length"
         },
         "data_description": {
-          "host": "Local IP address of your Samsung appliance (e.g. 192.168.1.50)."
+          "host": "Local IP address of your Samsung appliance (e.g. 192.168.1.50).",
+          "use_max_fragment_length": "For appliances that drop off Wi-Fi during setup. Setup already tries it by itself after a handshake times out; tick this to use it from the start."
         }
       },
       "credential": {
         "title": "Certificate refused",
-        "description": "{host} refused the automatic certificate. Some appliances take a pre-shared key instead of a certificate. LocalThings can't obtain that key itself, so import one you already hold. An AC14K_M CA certificate is also offered, but no appliance that refused the automatic certificate has been reported to accept one.\n\nAppliances that use a pre-shared key are ones we're still working to understand, and you're likely to run into problems with them. Our plan, what we've found so far, and a place to leave feedback are in [issue #435]({issue_url}).",
+        "description": "{host} refused the automatic certificate, and its unencrypted security metadata doesn't say which credential it takes instead. Some appliances take a pre-shared key, which LocalThings can't obtain itself, so import one you already hold. Others check the certificate against Samsung's AC14K_M CA.\n\nAppliances that use a pre-shared key are ones we're still working to understand, and you're likely to run into problems with them. [Credential acquisition]({guide_url}) covers what owners have tried so far to get a key, the risks, and how to check one before importing it.",
         "menu_options": {
           "psk_owner": "Import an owner pre-shared key",
           "psk_peer": "Import a peer pre-shared key",
@@ -2843,7 +3081,7 @@
       },
       "credential_psk": {
         "title": "This appliance likely uses a pre-shared key",
-        "description": "{host} refused the automatic certificate, and its unencrypted security metadata says it authenticates with a pre-shared key instead. LocalThings can't obtain that key itself, so import one you already hold. An AC14K_M CA certificate is also offered, but no appliance that refused the automatic certificate has been reported to accept one.\n\nAppliances that use a pre-shared key are ones we're still working to understand, and you're likely to run into problems with them. Our plan, what we've found so far, and a place to leave feedback are in [issue #435]({issue_url}).",
+        "description": "{host} refused the automatic certificate, and its unencrypted security metadata says it authenticates with a pre-shared key instead. LocalThings can't obtain that key itself, so import one you already hold.\n\nAppliances that use a pre-shared key are ones we're still working to understand, and you're likely to run into problems with them. [Credential acquisition]({guide_url}) covers what owners have tried so far to get a key, the risks, and how to check one before importing it.",
         "menu_options": {
           "psk_owner": "Import an owner pre-shared key",
           "psk_peer": "Import a peer pre-shared key",
@@ -2852,7 +3090,7 @@
       },
       "credential_timeout": {
         "title": "Appliance stopped answering",
-        "description": "{host} answered on its local API port but stopped responding during the certificate handshake, even after a retry. Some appliances do this when they take a pre-shared key instead of a certificate. Others are still holding an old connection, which restarting the appliance clears. If you've just restarted it, try again. Otherwise, import a pre-shared key you already hold: LocalThings can't obtain one itself. An AC14K_M CA certificate is also offered, but no appliance that ignored the automatic certificate has been reported to accept one.\n\nAppliances that use a pre-shared key are ones we're still working to understand, and you're likely to run into problems with them. Our plan, what we've found so far, and a place to leave feedback are in [issue #435]({issue_url}).",
+        "description": "{host} answered on its local API port but stopped responding during the certificate handshake, even after a retry. Some appliances do this when they need a credential other than the automatic certificate. Others are still holding an old connection, which restarting the appliance clears. If you've just restarted it, try again. Otherwise, choose a credential. LocalThings can't obtain a pre-shared key itself, so import one only if you already hold it.\n\nAppliances that use a pre-shared key are ones we're still working to understand, and you're likely to run into problems with them. [Credential acquisition]({guide_url}) covers what owners have tried so far to get a key, the risks, and how to check one before importing it.",
         "menu_options": {
           "retry_probe": "Try again",
           "psk_owner": "Import an owner pre-shared key",
@@ -2862,7 +3100,7 @@
       },
       "ca_rejected": {
         "title": "Certificate still refused",
-        "description": "{host} also refused the certificate signed by that CA. That matches every report so far: no appliance that refused the automatic certificate has accepted an AC14K_M CA. It may take a pre-shared key instead. The Home Assistant log records the exact alert.\n\nAppliances that use a pre-shared key are ones we're still working to understand, and you're likely to run into problems with them. Our plan, what we've found so far, and a place to leave feedback are in [issue #435]({issue_url}).",
+        "description": "{host} also refused the certificate signed by that CA. Check that you pasted the AC14K_M CA and its matching key, or import a pre-shared key instead: the appliance may take one. The Home Assistant log records the exact alert.\n\nAppliances that use a pre-shared key are ones we're still working to understand, and you're likely to run into problems with them. [Credential acquisition]({guide_url}) covers what owners have tried so far to get a key, the risks, and how to check one before importing it.",
         "menu_options": {
           "psk_owner": "Import an owner pre-shared key",
           "psk_peer": "Import a peer pre-shared key",
@@ -2871,7 +3109,7 @@
       },
       "fallback_ca": {
         "title": "AC14K_M CA certificate",
-        "description": "Paste the AC14K_M CA certificate and private key. LocalThings signs a device certificate for {host} with them.",
+        "description": "Some appliances check the certificate against Samsung's AC14K_M CA and refuse the automatic self-signed one. Paste the AC14K_M CA certificate and private key. LocalThings signs a device certificate for {host} with them.",
         "data": {
           "ca_cert_pem": "CA certificate (PEM)",
           "ca_key_pem": "CA private key (PEM)"
@@ -2883,7 +3121,7 @@
       },
       "psk_owner": {
         "title": "Owner pre-shared key",
-        "description": "Enter the owner pre-shared key held for {host}. The identity is the OCF owner UUID, filled in when the appliance reports one. LocalThings checks the key against the appliance, and records which appliance answered, before adding it.\n\nAppliances that use a pre-shared key are ones we're still working to understand, and you're likely to run into problems with them. Our plan, what we've found so far, and a place to leave feedback are in [issue #435]({issue_url}).",
+        "description": "Enter the owner pre-shared key held for {host}. The identity is the OCF owner UUID, filled in when the appliance reports one. LocalThings checks the key against the appliance, and records which appliance answered, before adding it.\n\nAppliances that use a pre-shared key are ones we're still working to understand, and you're likely to run into problems with them. [Credential acquisition]({guide_url}) covers what owners have tried so far to get a key, the risks, and how to check one before importing it.",
         "data": {
           "psk_identity": "Identity (owner UUID)",
           "psk_key": "Key"
@@ -2894,7 +3132,7 @@
       },
       "psk_peer": {
         "title": "Peer pre-shared key",
-        "description": "Enter the pairwise peer credential installed on {host} alongside Samsung's ownership, exactly as the tool that installed it reported. Neither the identity nor the key can be read from the appliance. LocalThings checks the key against the appliance, and records which appliance answered, before adding it.\n\nAppliances that use a pre-shared key are ones we're still working to understand, and you're likely to run into problems with them. Our plan, what we've found so far, and a place to leave feedback are in [issue #435]({issue_url}).",
+        "description": "Enter the pairwise peer credential installed on {host} alongside Samsung's ownership, exactly as the tool that installed it reported. Neither the identity nor the key can be read from the appliance. LocalThings checks the key against the appliance, and records which appliance answered, before adding it.\n\nAppliances that use a pre-shared key are ones we're still working to understand, and you're likely to run into problems with them. [Credential acquisition]({guide_url}) covers what owners have tried so far to get a key, the risks, and how to check one before importing it.",
         "data": {
           "psk_identity": "Identity (peer UUID)",
           "psk_key": "Key"
@@ -2903,14 +3141,24 @@
           "psk_key": "32 or 64 hexadecimal characters."
         }
       },
+      "tv_service_offline": {
+        "title": "The TV's SmartThings service is off",
+        "description": "If the TV is off or in standby, turn it on and choose \"Check again without changing the TV\" first.\n\nThe connection to {host} works, but the TV reports that its own SmartThings service is offline and shares nothing with LocalThings.\n\nThat service is part of the TV's software. It connects the TV to the SmartThings app, and it also answers LocalThings on your local network. While it's offline, the TV can show a picture and work normally and still ignore every request.\n\nLocalThings can send the TV a command to turn the service on. On the two models we've seen with this problem, a Q60C TV and a Smart Monitor M5, that fixed it within 15 seconds.\n\nBefore you choose, know that the TV will also reconnect to Samsung's SmartThings cloud, and that LocalThings can't turn the service off again. If you'd rather not, leave the TV as it is and close this window.\n\nThis can take a couple of minutes.",
+        "menu_options": {
+          "tv_service_enable": "Turn the service on and continue",
+          "tv_service_retry": "Check again without changing the TV"
+        }
+      },
       "reconfigure": {
         "title": "Change appliance address",
         "description": "Enter the appliance's current IP address. Everything else about this device stays as it is — its entities, history and automations are kept.",
         "data": {
-          "host": "IP address"
+          "host": "IP address",
+          "use_max_fragment_length": "Use max_fragment_length"
         },
         "data_description": {
-          "host": "Local IP address of your Samsung appliance (e.g. 192.168.1.50)."
+          "host": "Local IP address of your Samsung appliance (e.g. 192.168.1.50).",
+          "use_max_fragment_length": "Ticked: always use it. Unticked: try a plain handshake first and use max_fragment_length only if that times out."
         }
       },
       "confirm_unknown_type": {
@@ -2919,14 +3167,14 @@
       },
       "legacy_token": {
         "title": "Device token",
-        "description": "This appliance ({host}) uses Samsung's older local API, which needs a device token as well as the certificate.\n\nLeave this empty and submit to have the appliance issue one: it will be asked for a token and will send it back to Home Assistant on port 8889. Switch Remote Control (Smart Control) on at the appliance first, with the door closed, or it drops off Wi-Fi within minutes and never answers. This takes up to a minute and a half.\n\nIf the appliance cannot reach Home Assistant on port 8889, obtain a token another way and paste it here instead.",
+        "description": "This appliance ({host}) uses Samsung's older local API, which needs a device token as well as the certificate.\n\nLeave this empty and submit to request a token. While Home Assistant waits, switch on Remote Control, Smart Control or Smart Connect, whichever your model has, as its manual describes. This takes up to a minute and a half.\n\nMake sure the appliance can reach Home Assistant on port 8889. If it cannot, obtain a token another way and paste it here instead.",
         "data": {
           "device_token": "Device token (leave empty to request one)"
         }
       },
       "reauth_confirm": {
         "title": "Device token rejected",
-        "description": "{host} no longer accepts its device token. Leave this empty and submit to have the appliance issue a new one (Remote Control on, door closed, and port 8889 reachable on Home Assistant), or paste a token you obtained another way.",
+        "description": "{host} no longer accepts its device token. Leave this empty and submit to request a new one. While Home Assistant waits, switch on Remote Control, Smart Control or Smart Connect, whichever your model has, as its manual describes. Make sure the appliance can reach Home Assistant on port 8889. If it cannot, obtain a token another way and paste it here instead.",
         "data": {
           "device_token": "Device token (leave empty to request one)"
         }
@@ -2941,17 +3189,17 @@
       }
     },
     "error": {
-      "no_response": "No response from that IP address — nothing came back on any port in the appliance's local API range (UDP 49152-49160). Check the IP address is correct, the appliance is powered on and on the same network as Home Assistant, and that no firewall is dropping UDP traffic to it.",
-      "ports_closed": "That IP address is reachable, but it actively refused every port in the local API range (UDP 49152-49160) and answered nothing on the discovery channel. It is most likely not a Samsung appliance, or not one with the local API enabled.",
-      "no_dtls_server": "Ports in the local API range are reachable at that address, but nothing there answered a DTLS handshake. Check that the IP address belongs to the appliance and not another device on your network.",
+      "no_response": "No response from that IP address — nothing came back on any port in the appliance's local API range (UDP 49152-49160). Check the IP address is correct, the appliance is powered on and on the same network as Home Assistant, and that no firewall is dropping UDP traffic to it. [Troubleshooting guide]({troubleshooting_url})",
+      "ports_closed": "That IP address is reachable, but it actively refused every port in the local API range (UDP 49152-49160) and answered nothing on the discovery channel. It is most likely not a Samsung appliance, or not one with the local API enabled. If the address is right, check the appliance's type at [my.smartthings.com/advanced]({smartthings_url}): LocalThings can't support one listed as MQTT, because it connects only to Samsung's cloud. [Troubleshooting guide]({troubleshooting_url})",
+      "no_dtls_server": "Ports in the local API range are reachable at that address, but nothing there answered a DTLS handshake. Check that the IP address belongs to the appliance and not another device on your network. If the address is right, check the appliance's type at [my.smartthings.com/advanced]({smartthings_url}): LocalThings can't support one listed as MQTT, because it connects only to Samsung's cloud. [Troubleshooting guide]({troubleshooting_url})",
       "exec_memory_denied": "Home Assistant isn't allowed to create executable memory, which the DTLS library needs for its callbacks, so no handshake could even start. This is a setting on the Home Assistant host, not a problem with the appliance. On a systemd install, set MemoryDenyWriteExecute=no (or remove the line) in the Home Assistant service unit and restart it. SELinux's deny_execmem setting and hardened kernels can cause the same. The Home Assistant log has the exact error.",
       "appliance_no_dtls": "That address is a Samsung appliance — it identified itself as {model} over the unencrypted discovery channel and advertised its secure port as {port} — but it never completed a DTLS handshake there. The address is not the problem. Check whether the appliance has Remote Control or a similar setting switched off at its panel, and see the Home Assistant log for the exact failure.",
       "non_appliance_stack": "Something at that IP address answered, but only with a helper OCF service, not the appliance's own. If the appliance is asleep or in standby, wake it and try again. Otherwise, Home Assistant has to be on the same subnet and VLAN as the appliance, and not on a Docker bridge network.",
       "multiple_appliances": "More than one Samsung appliance answers at that IP address, and LocalThings can't yet choose between them. Please report it on the LocalThings issue tracker and include the Home Assistant log.",
-      "handshake_timeout": "The appliance answered on its local API port but never finished the DTLS handshake, even after a retry. Try again. If it keeps failing, restarting the appliance clears the connections it is still holding; the Home Assistant log has the exact failure.",
+      "handshake_timeout": "The appliance answered on its local API port but never finished the DTLS handshake, even after a retry. Try again. If it keeps failing, restarting the appliance clears the connections it is still holding; the Home Assistant log has the exact failure. [Troubleshooting guide]({troubleshooting_url})",
       "cert_rejected": "The appliance rejected the certificate. The CA certificate and key are most likely not the AC14K_M CA this appliance trusts, or they don't pair. The Home Assistant log records the exact alert the appliance sent.",
-      "psk_rejected": "The appliance refused the pre-shared key. The identity or key is wrong, or it belongs to another appliance or to an owner that has since changed. The Home Assistant log records the exact alert.",
-      "identity_unproven": "The key worked, but the appliance didn't report its OCF device ID over the encrypted connection, so LocalThings can't confirm which appliance holds the key and won't add it. Try again while the appliance is awake. If it keeps happening, tell us in [issue #435]({issue_url}) and include the Home Assistant log.",
+      "psk_rejected": "The appliance refused the pre-shared key. The identity or key is wrong, or it belongs to another appliance or to an owner that has since changed. The Home Assistant log records the exact alert. [Troubleshooting guide]({troubleshooting_url})",
+      "identity_unproven": "The key worked, but the appliance didn't report its OCF device ID over the encrypted connection, so LocalThings can't confirm which appliance holds the key and won't add it. Try again while the appliance is awake. If it keeps happening, [open an issue]({issues_url}) and include the Home Assistant log.",
       "invalid_psk_identity": "Enter the identity as a UUID, for example 12345678-1234-1234-1234-123456789abc.",
       "psk_identity_zero_byte": "This UUID contains a zero byte that the installed transport cannot send. Keep the recovered identity unchanged.",
       "invalid_psk_key": "Enter the key as 32 or 64 hexadecimal characters.",
@@ -2959,15 +3207,18 @@
       "cloud_unreachable": "Couldn't reach Samsung's cloud gateway to fetch the UUID needed to mint this device's certificate. Check Home Assistant's internet access and try again.",
       "unexpected_response": "Connected to the device successfully, but it didn't return a usable device description. It may not be an appliance this integration supports. The Home Assistant log records what it sent.",
       "tv_in_standby": "The TV is in standby. Turn it on, then try again.",
+      "tv_service_offline": "Connected to the TV, but its own SmartThings service is offline, and without it the TV shares nothing on the local network. Check in the SmartThings app that the TV is connected, then try again.",
+      "tv_service_not_enabled": "The TV's SmartThings service didn't start, so the TV still shares nothing with LocalThings. Turn the TV off and on again, check in the SmartThings app that it's connected, then try again. The Home Assistant log records what the TV answered.",
       "cannot_connect": "Cannot connect to the device. Check that the IP address is correct and the appliance is switched on and connected to your network.",
       "invalid_ca": "The CA certificate or private key could not be loaded. Verify the PEM contents are correct and the key matches the certificate.",
       "unknown": "Unexpected error. Check the Home Assistant logs for details.",
       "wrong_device": "A Samsung appliance answered at that address, but it isn't this one — it reported a different identity. Check the address belongs to this appliance. To add the other one, use Add device instead.",
-      "token_not_received": "No device token arrived. Check that Remote Control is on at the appliance with the door closed, and that it can reach Home Assistant on port 8889 - or paste a token you obtained another way.",
+      "token_not_received": "No device token arrived. Leave the field empty to try again. While Home Assistant waits, switch on Remote Control, Smart Control or Smart Connect, whichever your model has, as its manual describes. Make sure the appliance can reach Home Assistant on port 8889. If it cannot, obtain a token another way and paste it here instead. [Troubleshooting guide]({troubleshooting_url})",
       "invalid_token": "The appliance rejected that device token. Leave the field empty to request a new one.",
       "callback_port_in_use": "Port 8889 is already in use on Home Assistant, usually by a token request still waiting. Try again in a minute and a half.",
       "callback_cert_rejected": "The appliance called back on port 8889 but refused Home Assistant's self-signed certificate. Paste the AC14K_M CA certificate and key so LocalThings can sign one it accepts; the token request then runs again.",
-      "callback_ca_rejected": "The appliance called back on port 8889 but refused the AC14K_M-signed certificate too. Paste a token you obtained another way, and see the Home Assistant log for the handshake error."
+      "callback_ca_rejected": "The appliance called back on port 8889 but refused the AC14K_M-signed certificate too. Paste a token you obtained another way, and see the Home Assistant log for the handshake error.",
+      "ca_refused": "{host} also refused the certificate signed by that CA. Its security metadata says it takes only certificates, so check that you pasted the AC14K_M CA and its matching key. The Home Assistant log records the exact alert."
     },
     "abort": {
       "already_configured": "Device is already configured",
@@ -2979,7 +3230,7 @@
       "reauth_unsupported": "This appliance has no credential to renew here. If it stopped answering, remove and re-add it."
     },
     "progress": {
-      "legacy_token": "Waiting for {host} to send a device token to Home Assistant on port 8889. This takes up to a minute and a half."
+      "legacy_token": "Waiting for {host} to send a device token to Home Assistant on port 8889. While Home Assistant waits, switch on Remote Control, Smart Control or Smart Connect, whichever your model has, as its manual describes. This takes up to a minute and a half."
     }
   },
   "options": {
@@ -2992,7 +3243,9 @@
           "cloud_courses": "Download cycles",
           "forget_learned_modes": "Forget remembered modes",
           "debug_write": "Debug: write to a resource",
-          "camera_casting": "Camera casting"
+          "camera_casting": "Camera casting",
+          "push_input_changes": "Instant input changes",
+          "wake_mac": "Wake-on-LAN address"
         }
       },
       "settings": {
@@ -3078,13 +3331,28 @@
         "data": {
           "camera_casting": "Cast cameras through LocalThings (ffmpeg)"
         }
+      },
+      "push_input_changes": {
+        "title": "Instant input changes",
+        "description": "When this is on, Home Assistant shows an input change on this TV within about a second, instead of at the next poll.\n\nThe TV sends these changes to only one listener. While this is on, that listener is Home Assistant, so the SmartThings app no longer gets input and now-playing changes for this TV. After turning this off, turn the TV off and on again so the SmartThings app gets them again.",
+        "data": {
+          "push_input_changes": "Push input changes to Home Assistant"
+        }
+      },
+      "wake_mac": {
+        "title": "Wake-on-LAN address",
+        "description": "LocalThings turns this device on by sending a Wake-on-LAN packet to every MAC address it knows for it. If that doesn't wake it, enter the MAC address that does, and the packet goes only to that one. Leave it empty to choose automatically.",
+        "data": {
+          "wake_mac": "MAC address"
+        }
       }
     },
     "error": {
       "empty_payload": "Enter at least one field to write.",
       "write_failed": "The write failed. Check the Home Assistant logs for details.",
       "cloud_course_name_duplicate": "Two cycles have the same name. Names must be unique.",
-      "cloud_course_unknown_course": "That course isn't one this appliance offers. Pick one from the list."
+      "cloud_course_unknown_course": "That course isn't one this appliance offers. Pick one from the list.",
+      "invalid_mac": "Enter a MAC address such as 12:34:56:78:9a:bc."
     },
     "abort": {
       "not_loaded": "This device isn't connected yet. Try again once it has loaded."
@@ -3096,7 +3364,7 @@
   "issues": {
     "device_gap": {
       "title": "Incomplete capability coverage for {device_name}",
-      "description": "This device is missing full capability coverage. Either its appliance type wasn't recognized, or some of the resources it exposes aren't modeled yet. It'll keep working with whatever is already supported. You can help expand support by going to Settings > Devices & Services > {device_name} > the menu (top right) > Download diagnostics, then filing it with the linked issue template."
+      "description": "This device is missing full capability coverage. Either its appliance type wasn't recognized, or some of the resources it exposes aren't modeled yet. It'll keep working with whatever is already supported. First, update LocalThings to the latest release and restart Home Assistant, because it may already cover this device. You can help expand support by going to Settings > Devices & Services > {device_name} > the menu (top right) > Download diagnostics, then filing it with the linked issue template."
     },
     "cloud_courses_undiscovered": {
       "title": "Downloaded cycles not set up for {device_name}",
@@ -3108,6 +3376,21 @@
     }
   },
   "exceptions": {
+    "range_unit_unavailable": {
+      "message": "Enable remote control and wait until the oven and cooktop are idle before changing the temperature unit."
+    },
+    "cleaning_requires_off": {
+      "message": "Turn the air conditioner off before starting a cleaning cycle."
+    },
+    "cleaning_power_updating": {
+      "message": "Wait for the air conditioner's power status to update, then try again."
+    },
+    "cleaning_power_unknown": {
+      "message": "Unable to confirm the air conditioner's power status. Check its connection and try again."
+    },
+    "freeze_wash_not_idle": {
+      "message": "Wait until Freeze Wash is inactive before starting it again."
+    },
     "remote_control_disabled": {
       "message": "Remote control is turned off on this device. Check your appliance's manual for how to enable remote control before Home Assistant can control it."
     },
@@ -3125,6 +3408,9 @@
     },
     "resource_href_required": {
       "message": "A resource href is required."
+    },
+    "write_href_query": {
+      "message": "A write can't carry a query: {href} has one. Write to the path without it."
     },
     "bubble_soak_unavailable_for_cycle": {
       "message": "Bubble Soak isn't available on the selected cycle."

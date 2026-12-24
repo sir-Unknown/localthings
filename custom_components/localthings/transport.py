@@ -14,14 +14,20 @@ from __future__ import annotations
 
 import ipaddress
 import time
+import warnings
 import zlib
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 from uuid import UUID
 
 import cbor2
+from smartthings_local.errors import FragmentLimitTimeoutError
 from smartthings_local.protocol.auth import AuthenticationProvider
-from smartthings_local.protocol.dtls_session import ConnectCancellation, DtlsCoapSession
+from smartthings_local.protocol.dtls_session import (
+    ConnectCancellation,
+    DtlsCoapSession,
+    ObserveDelivery,
+)
 
 from .const import (
     CONF_DEVICE_TOKEN,
@@ -35,6 +41,24 @@ from .const import (
     TRANSPORT_LEGACY_HTTP,
 )
 from .session import authentication_provider_from_entry, entry_endpoint
+
+if TYPE_CHECKING:
+    from .registry.mfl import HrefBackoff
+
+
+def ignore_pyopenssl_deprecations() -> None:
+    """Keep two warnings about smartthings-local's certificate loading out of
+    the log. Every handshake raised them again, 9,148 times in 27 hours
+    (issue #1240), and only the library can move off the old objects."""
+    warnings.filterwarnings(
+        "ignore",
+        message=r"Passing pyOpenSSL (X509|PKey) objects is deprecated",
+        category=DeprecationWarning,
+        module=r"OpenSSL\.SSL",
+    )
+
+
+ignore_pyopenssl_deprecations()
 
 # Ports for a host whose last octet another entry's host shares (#918): above
 # every last-octet port, up to the top of the range.
@@ -149,7 +173,8 @@ class Transport(Protocol):
     it would throw away the only account the device gives of its own refusal.
     """
 
-    supports_observe: bool
+    @property
+    def supports_observe(self) -> bool: ...
 
     def connect(self) -> None: ...
 
@@ -207,8 +232,6 @@ class DtlsTransport:
     exactly as the session it wraps is -- callers run it in an executor.
     """
 
-    supports_observe = True
-
     def __init__(
         self,
         host: str,
@@ -217,24 +240,37 @@ class DtlsTransport:
         cert_pem: str | None = None,
         key_pem: str | None = None,
         auth: AuthenticationProvider | None = None,
-        on_notification: Callable[[str, bytes], None] | None = None,
+        on_observe_delivery: Callable[[ObserveDelivery], None] | None = None,
         local_port: int | None = None,
+        href_backoff: HrefBackoff | None = None,
+        handshake_timeout: float | None = None,
     ) -> None:
         """`auth` is what an entry's session uses (session.py picks it);
         `cert_pem`/`key_pem` are the config flow's probe, which has no entry
-        yet. One or the other, as the library itself requires."""
+        yet. One or the other, as the library itself requires.
+
+        `href_backoff` is the coordinator's, for an entry on a fragment
+        length: an href in it answers 4.04 here without being asked."""
         self._host = host
         self._port = port
         self._cert_pem = cert_pem
         self._key_pem = key_pem
         self._auth = auth
-        self._on_notification = on_notification
+        self._on_observe_delivery = on_observe_delivery
         self._local_port = local_port
+        # None: the library's own handshake timeout.
+        self._handshake_timeout = handshake_timeout
         self._session: DtlsCoapSession | None = None
         self._connect_cancel = ConnectCancellation()
         # /device/<n> paths that answered links and then a batch: asked for
         # the batch straight away from then on, one GET instead of two.
         self._batch_paths: set[tuple[str, ...]] = set()
+        self._href_backoff = href_backoff
+        # Set when a reply didn't fit the negotiated fragment length. The
+        # session is dead after that on the boards measured (#504), so later
+        # reads fail at once instead of each waiting out its timeout.
+        self.fragment_limit_hit = False
+        self.last_fragment_limit_href: str | None = None
 
     @property
     def host(self) -> str:
@@ -250,14 +286,31 @@ class DtlsTransport:
             if self._auth is not None
             else {"cert_pem": self._cert_pem, "key_pem": self._key_pem}
         )
-        if self._on_notification is not None:
-            kwargs["on_notification"] = self._on_notification
+        if self._on_observe_delivery is not None:
+            kwargs["on_observe_delivery"] = self._on_observe_delivery
         if self._local_port is not None:
             kwargs["local_port"] = self._local_port
         session = DtlsCoapSession(self._host, self._port, **kwargs)
-        session.connect(cancel=self._connect_cancel)
+        connect_kwargs: dict[str, Any] = {"cancel": self._connect_cancel}
+        if self._handshake_timeout is not None:
+            connect_kwargs["timeout"] = self._handshake_timeout
+        session.connect(**connect_kwargs)
         session.start_reader()
         self._session = session
+        self.fragment_limit_hit = False
+
+    @property
+    def negotiated_fragment_length(self) -> int | None:
+        """The fragment length in force on this session, or None."""
+        return self._session.negotiated_fragment_length if self._session is not None else None
+
+    @property
+    def supports_observe(self) -> bool:
+        """OBSERVE only without a negotiated fragment length. A subscribe
+        sends no Block2 primer the way a read does, so a first notification
+        larger than the fragment never arrives, and on a DA_WM_TP1_21_COMMON
+        washer the session died with it (#1154)."""
+        return self.negotiated_fragment_length is None
 
     def cancel_connect(self) -> None:
         """End a handshake in progress at once; it raises SessionClosedError.
@@ -289,13 +342,51 @@ class DtlsTransport:
         """`max_payload_bytes` and `max_blocks` lift the library's Block2
         caps for this one read; only a user-run large read sets them."""
         session = self._live()
+        href = "/" + "/".join(path_segs)
+        if self.fragment_limit_hit:
+            raise TimeoutError("session lost to a reply over the fragment length")
+        # A Collection is left to the coordinator, which moves the entry to
+        # per-href reads when it keeps not fitting. /oic/* is identity and the
+        # liveness probe: a made-up answer there would pass a board that's off.
+        backoff = (
+            self._href_backoff
+            if not query
+            and not _is_device_collection(list(path_segs))
+            and list(path_segs[:1]) != ["oic"]
+            else None
+        )
+        if backoff is not None and backoff.blocked(href):
+            return 0x84, None
+        try:
+            code, body = self._read(
+                session,
+                path_segs,
+                timeout,
+                query,
+                max_payload_bytes=max_payload_bytes,
+                max_blocks=max_blocks,
+            )
+        except FragmentLimitTimeoutError:
+            self.fragment_limit_hit = True
+            self.last_fragment_limit_href = href
+            if backoff is not None:
+                backoff.failed(href)
+            raise
+        if backoff is not None and _is_success(code):
+            backoff.answered(href)
+        return code, body
+
+    def _read(
+        self,
+        session: DtlsCoapSession,
+        path_segs: Sequence[str],
+        timeout: float,
+        query: Sequence[str],
+        *,
+        max_payload_bytes: int | None,
+        max_blocks: int | None,
+    ) -> tuple[int, Any]:
         path = list(path_segs)
-        # LCD_R18 collections (#597) and the R18_BIXBY wall unit's
-        # UUID-prefixed collection return links unless asked for the batch.
-        seed = not query and _is_device_collection(path)
-        if seed and tuple(path) in self._batch_paths:
-            return _decode_read(*session.get(path, query=list(_BATCH_QUERY), timeout=timeout))
-        deadline = time.monotonic() + timeout
         caps = {
             name: value
             for name, value in (
@@ -304,6 +395,14 @@ class DtlsTransport:
             )
             if value is not None
         }
+        # LCD_R18 collections (#597) and the R18_BIXBY wall unit's
+        # UUID-prefixed collection return links unless asked for the batch.
+        seed = not query and _is_device_collection(path)
+        if seed and tuple(path) in self._batch_paths:
+            return _decode_read(
+                *session.get(path, query=list(_BATCH_QUERY), timeout=timeout, **caps)
+            )
+        deadline = time.monotonic() + timeout
         code, body = _decode_read(*session.get(path, query=tuple(query), timeout=timeout, **caps))
         if seed and code == 0x45 and isinstance(body, dict) and isinstance(body.get("links"), list):
             session.pace()
@@ -311,7 +410,7 @@ class DtlsTransport:
             if remaining <= 0:
                 raise TimeoutError("device batch read exhausted its timeout")
             code, body = _decode_read(
-                *session.get(path, query=list(_BATCH_QUERY), timeout=remaining)
+                *session.get(path, query=list(_BATCH_QUERY), timeout=remaining, **caps)
             )
             if code == 0x45 and isinstance(body, list):
                 self._batch_paths.add(tuple(path))
@@ -329,6 +428,10 @@ class DtlsTransport:
             return code, payload
 
     def subscribe(self, path_segs: Sequence[str], *, query: Sequence[str] = ()) -> Any:
+        # Also guards the paths that open a session after checking
+        # supports_observe, and the observe_resource action.
+        if not self.supports_observe:
+            raise NotImplementedError("no OBSERVE under a negotiated fragment length")
         return self._live().subscribe(list(path_segs), query=tuple(query))
 
     def unsubscribe(self, path_segs: Sequence[str]) -> Any:
@@ -345,8 +448,10 @@ class DtlsTransport:
 def create_transport(
     data: Mapping[str, Any],
     *,
-    on_notification: Callable[[str, bytes], None] | None = None,
+    on_observe_delivery: Callable[[ObserveDelivery], None] | None = None,
     local_port: int | None = None,
+    href_backoff: HrefBackoff | None = None,
+    handshake_timeout: float | None = None,
 ) -> Transport:
     """The transport an entry's appliance speaks.
 
@@ -371,6 +476,8 @@ def create_transport(
         host,
         port,
         auth=authentication_provider_from_entry(data),
-        on_notification=on_notification,
+        on_observe_delivery=on_observe_delivery,
         local_port=local_port,
+        href_backoff=href_backoff,
+        handshake_timeout=handshake_timeout,
     )

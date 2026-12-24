@@ -15,6 +15,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 
 from custom_components.localthings.coordinator import mode_spec_store
+from custom_components.localthings.devices import device_info_get
 from custom_components.localthings.diagnostics import async_get_config_entry_diagnostics
 from custom_components.localthings.registry.by_type import resolve
 from custom_components.localthings.registry.capabilities import cook, oven
@@ -207,8 +208,10 @@ class TestCachedSpecs:
         filled = cook.with_cached_specs(resources, {"/mode/vs/0": SPEC})
 
         assert filled["/mode/vs/0"]["x.com.samsung.da.modeSpec"] == SPEC
-        # The live supportedModes still decides what can start.
-        assert cook.startable_modes(filled) == []
+        # The board still takes a staged start in this state (#1062), so the
+        # remembered spec's modes stand in for the missing ones.
+        assert cook.startable_modes(filled)
+        assert cook.using_cached_modes(filled)
         assert cook.can_start({}, filled)
 
     def test_a_reported_spec_wins(self):
@@ -255,7 +258,7 @@ async def test_the_lower_zone_gets_its_entities(bare_coordinator) -> None:  # no
     _load(bare_coordinator, _resources())
 
     assert bare_coordinator.subdevices == [LOWER]
-    assert "Lower oven" in bare_coordinator.device_info_for(LOWER)["name"]
+    assert "Lower oven" in device_info_get(bare_coordinator.device_info_for(LOWER), "name")
     for key in ("start_cooking", "divider"):
         bound = _bound(bare_coordinator, key, LOWER)
         view = bare_coordinator.discovery_canonical(LOWER)
@@ -354,7 +357,7 @@ async def test_a_seen_spec_is_remembered(hass: HomeAssistant, bare_coordinator) 
         fresh._observe.apply(href, rep, source="poll")
     view = fresh.canonical_resources(MAIN)
     assert view["/mode/vs/0"]["x.com.samsung.da.modeSpec"] == SPEC
-    assert cook.startable_modes(view) == []
+    assert cook.using_cached_modes(view)
 
 
 async def test_diagnostics_report_the_remembered_spec(

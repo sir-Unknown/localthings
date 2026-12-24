@@ -8,6 +8,7 @@ wide and top levels, so those are untested; they send the same writes as
 their checked neighbours.
 """
 
+import dataclasses
 import functools
 
 from ..capability import Capability
@@ -273,6 +274,8 @@ EQ = Capability(
 # Per-channel trims in one list resource. The plugin posts only the changed
 # row, never the whole list (ChannelLevelD2SDataSource).
 _CH_LEVELS: tuple[tuple[str, str], ...] = (
+    # Reported and writable on the HW-Q950T and HW-Q800T (#768).
+    ("Spk_Front", "channel_level_front"),
     ("Spk_Center", "channel_level_center"),
     ("Spk_Side", "channel_level_side"),
     ("Spk_Wide", "channel_level_wide"),
@@ -324,6 +327,16 @@ def _ch_write(name: str):
 # surroundspeaker reports isSupport 0 even with a rear pair connected.
 REAR_FAMILY = ("Spk_Rear", "Spk_Rear_Top", "Spk_Rear_Side")
 
+
+def _rear_speakers(rep: dict) -> bool:
+    rows = [item for item in rep.get(_CH_FIELD) or [] if isinstance(item, dict)]
+    # Older firmware (HW-Q950T, HW-Q800T) reports no per-row status at all;
+    # the SmartThings plugin then takes a listed rear row as present (#768).
+    if not any("status" in item for item in rows):
+        return any(item.get("name") in REAR_FAMILY for item in rows)
+    return any(item.get("name") in REAR_FAMILY and item.get("status") == 1 for item in rows)
+
+
 CHANNEL_LEVEL = Capability(
     href="/sec/networkaudio/channelVolume",
     rt_filter="x.com.samsung.networkaudio.channelVolume",
@@ -345,11 +358,7 @@ CHANNEL_LEVEL = Capability(
         ),
         BinarySensorDesc(
             key="rear_speakers",
-            rep_fn=lambda rep: any(
-                item.get("name") in REAR_FAMILY and item.get("status") == 1
-                for item in rep.get(_CH_FIELD) or []
-                if isinstance(item, dict)
-            ),
+            rep_fn=_rear_speakers,
             entity_category="diagnostic",
         ),
     ),
@@ -452,6 +461,8 @@ AV_SOUND_SETTING = Capability(
 
 # isSupport is ignored, as for REAR_FAMILY: the current value being one of
 # the advertised options is the evidence (HW-Q990H; the S61B reports none).
+_PARTY_MODE = "x.com.samsung.networkaudio.partyMode"
+
 REAR_SPEAKER_POSITION = Capability(
     href="/sec/networkaudio/surroundspeaker",
     poll_tier="warm",
@@ -463,6 +474,16 @@ REAR_SPEAKER_POSITION = Capability(
             entity_category="config",
             exists_fn=_has_rear_position,
             write_fn=_write("x.com.samsung.networkaudio.currentRearPosition", str),
+        ),
+        # Sound Grouping: the bar and its wireless rears play at full volume
+        # as one group. 0 off, 1 on; read and written on an HW-Q990D (#1166).
+        SwitchDesc(
+            key="sound_grouping",
+            field=_PARTY_MODE,
+            entity_category="config",
+            exists_fn=lambda rep, resources: isinstance(rep.get(_PARTY_MODE), int),
+            value_fn=lambda v: v == 1,
+            write_fn=_write(_PARTY_MODE, _int_on),
         ),
     ),
 )
@@ -827,6 +848,42 @@ MEDIA_PLAYERS = [_media_player(media) for media in av.MEDIA_LAYOUTS]
 MEDIA_PLAYER = MEDIA_PLAYERS[0]
 
 
+def _serves_no_playback(rep: dict, resources: dict) -> bool:
+    return not any(media.playback in resources for media in av.MEDIA_LAYOUTS)
+
+
+# A HW-Q950A serves the media surfaces but no mediaPlayback in either layout
+# (issue #1089), so its media player anchors on the power switch instead. Play,
+# pause and seek have nothing to write to; the rest goes where it always does.
+_NO_PLAYBACK_COMMANDS = frozenset(
+    {
+        "power_on",
+        "power_off",
+        "volume",
+        "mute",
+        "source",
+        "sound_mode",
+        "shuffle",
+        "next_track",
+        "previous_track",
+    }
+)
+MEDIA_PLAYER_WITHOUT_PLAYBACK = dataclasses.replace(
+    MEDIA_PLAYER,
+    href=HREF_SWITCH,
+    rt_filter="oic.r.switch.binary",
+    match_fn=_serves_no_playback,
+    entities=(
+        dataclasses.replace(
+            MEDIA_PLAYER.entities[0],
+            rep_fn=lambda rep: rep.get("value"),
+            playback_href=av.CAPABILITY_MEDIA.playback,
+            supported_commands_fn=lambda resources: _NO_PLAYBACK_COMMANDS,
+        ),
+    ),
+)
+
+
 def _wifi_signal_pct(rep: dict):
     rssi = _network_info(rep).get("rssi")
     if not isinstance(rssi, (int, float)) or rssi < 0:
@@ -877,11 +934,9 @@ COVERAGE: list[Capability] = [
     Capability(href="/sec/networkaudio/volumeUpDown"),
     # Cloud, voice-assistant and log plumbing on the HW-Q935GF (#853), the
     # same set the TVs carry (capabilities/tv.py).
-    Capability(href="/calmconnection/command"),
     Capability(href="/capability/sec.calmConnectionCare/main/0"),
     Capability(href="/capability/sec.diagnosticsInformation/main/0"),
     Capability(href="/capability/sec.wifiConfiguration/main/0"),
-    Capability(href="/devicelog/connectioninfo"),
     Capability(href="/devicelog/dump"),
     Capability(href="/edgeclient/info/vs/0"),
     Capability(href="/sec/networkaudio/av/logTrigger"),

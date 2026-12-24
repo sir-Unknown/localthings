@@ -7,6 +7,7 @@ import contextlib
 import threading
 import time
 from datetime import timedelta
+from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock, patch
 
@@ -36,6 +37,7 @@ from custom_components.localthings.coordinator import (
     LocalThingsCoordinator,
     _local_source_port,
 )
+from custom_components.localthings.devices import device_info_get
 from custom_components.localthings.observe import MODE_OBSERVE, MODE_POLL
 from custom_components.localthings.registry.capabilities.common import (
     remote_control_enabled,
@@ -74,7 +76,9 @@ async def test_device_info_populated(
 
     coordinator: LocalThingsCoordinator = hass.data[DOMAIN][mock_entry.entry_id]
     assert coordinator.device_info is not None
-    assert any(DOMAIN in str(i) for i in coordinator.device_info.get("identifiers", set()))
+    assert any(
+        DOMAIN in str(i) for i in device_info_get(coordinator.device_info, "identifiers", set())
+    )
 
 
 async def test_summary_interval(hass: HomeAssistant, mock_entry, mock_coordinator_session) -> None:
@@ -168,7 +172,7 @@ def test_an_unresolved_read_warns_only_for_an_untyped_entry(
     """#882: a DONGLE_0260 fridge typed at setup logged "unknown device type"
     on every start, from a read that named nothing. Only an entry never typed
     is worth the warning that asks for a report."""
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -191,7 +195,7 @@ def test_run_discovery_routes_an_unmapped_legacy_family_like_any_device(
 ) -> None:
     """The bridge reads every 8888 appliance through one shared table, so a
     family nobody has mapped routes on what it reports, as a DTLS board does."""
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -281,21 +285,25 @@ def test_identity_is_resolved_before_any_poll(hass: HomeAssistant, mock_entry) -
     coordinator = LocalThingsCoordinator(hass, mock_entry)
 
     assert coordinator.device_key == MOCK_DEVICE_KEY
-    assert coordinator.device_info["identifiers"] == {(DOMAIN, MOCK_DEVICE_KEY)}
-    assert coordinator.device_info["model"] == MOCK_MODEL
-    assert coordinator.device_info["name"] == f"Samsung Refrigerator ({MOCK_MODEL})"
-    assert mock_entry.data[CONF_HOST] not in str(coordinator.device_info["identifiers"])
+    assert device_info_get(coordinator.device_info, "identifiers") == {(DOMAIN, MOCK_DEVICE_KEY)}
+    assert device_info_get(coordinator.device_info, "model") == MOCK_MODEL
+    assert (
+        device_info_get(coordinator.device_info, "name") == f"Samsung Refrigerator ({MOCK_MODEL})"
+    )
+    assert mock_entry.data[CONF_HOST] not in str(
+        device_info_get(coordinator.device_info, "identifiers")
+    )
 
 
 def test_identity_survives_a_first_poll_that_never_happens(hass: HomeAssistant, mock_entry) -> None:
     """A device that is slow or unreachable at startup no longer changes what
     its entities are called -- there is no placeholder left to correct."""
     coordinator = LocalThingsCoordinator(hass, mock_entry)
-    before = coordinator.device_info["identifiers"]
+    before = device_info_get(coordinator.device_info, "identifiers")
 
     coordinator._run_discovery(_load_fridge())
 
-    assert coordinator.device_info["identifiers"] == before
+    assert device_info_get(coordinator.device_info, "identifiers") == before
 
 
 def test_discovery_keeps_the_registered_identity(hass: HomeAssistant, mock_entry) -> None:
@@ -1403,6 +1411,54 @@ async def test_observe_mode_skips_empty_subpoll_slots(
         assert batch == ["/warm/vs/0"]
 
 
+@pytest.mark.parametrize(
+    ("hot_s", "warm_s", "flat", "starts"),
+    [
+        # A range: the warm pass overruns its slot a little, and the next
+        # pass follows at once instead of 3 s later.
+        (1.0, 2.25, False, [3, 6, 9.25, 12, 15.25, 18, 21.25, 24, 27.25]),
+        # A pass a whole slot late rests a step, as a flat board always does.
+        (14.0, 0.0, False, [3, 20, 37, 54, 71, 88, 105, 122, 139]),
+        (1.0, 0.0, True, [3, 7, 11, 15, 19, 23, 27, 31, 35]),
+    ],
+)
+async def test_subpoll_passes_keep_to_their_slots(
+    hass: HomeAssistant, mock_entry, hot_s, warm_s, flat, starts
+) -> None:
+    coordinator = LocalThingsCoordinator(hass, mock_entry)
+    coordinator._flat = flat
+    coordinator._hot_hrefs = ["/hot/vs/0"]
+    coordinator._warm_hrefs = ["/warm/vs/0"]
+    now = 100.0
+    passes: list[float] = []
+
+    async def _sleep(delay: float) -> None:
+        nonlocal now
+        now += delay
+
+    async def _read(hrefs, limits, **_):
+        nonlocal now
+        if "/hot/vs/0" in hrefs:
+            passes.append(now - 100.0)
+            now += hot_s
+        if "/warm/vs/0" in hrefs:
+            now += warm_s
+        return {}, 0.0
+
+    with (
+        patch.object(coordinator, "_SUBPOLL_STEP_S", 3.0),
+        patch.object(coordinator, "_async_subpoll_batch", side_effect=_read),
+        patch(
+            "custom_components.localthings.coordinator.time",
+            SimpleNamespace(monotonic=lambda: now),
+        ),
+        patch("custom_components.localthings.coordinator.asyncio.sleep", side_effect=_sleep),
+    ):
+        await coordinator._run_subpolls()
+
+    assert passes == starts
+
+
 async def test_write_marks_href_pending_before_post(
     hass: HomeAssistant, mock_entry, mock_coordinator_observe_session
 ) -> None:
@@ -2243,6 +2299,45 @@ async def test_send_command_select_validate_fn_rejects_idle_oven_mode(
     assert coordinator._held_cooks[bound.subdevice].values["mode"] == "Bake"
 
 
+async def test_send_command_button_validate_fn_rejects_write(
+    hass: HomeAssistant, mock_entry, mock_coordinator_observe_session
+) -> None:
+    """A rejected button command must not reach the appliance."""
+    from custom_components.localthings.registry.discovery import BoundEntity
+    from custom_components.localthings.registry.entities import ButtonDesc
+
+    fake = mock_coordinator_observe_session
+    await hass.config_entries.async_setup(mock_entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator: LocalThingsCoordinator = hass.data[DOMAIN][mock_entry.entry_id]
+
+    def _write_fn(payload, rep, href=None):
+        return (["test", "vs", "0"], {"value": payload})
+
+    desc = ButtonDesc(
+        key="test",
+        payload="On",
+        write_fn=_write_fn,
+        validate_fn=lambda payload, rep, resources: "cleaning_requires_off",
+        needs_remote_control=False,
+    )
+    bound = BoundEntity(
+        href="/test/vs/0",
+        capability=coordinator.bound[0].capability,
+        desc=desc,
+    )
+
+    with (
+        patch.object(fake, "write") as write,
+        pytest.raises(ServiceValidationError) as exc_info,
+    ):
+        await coordinator.async_send_command(bound, desc.payload)
+
+    assert exc_info.value.translation_domain == DOMAIN
+    assert exc_info.value.translation_key == "cleaning_requires_off"
+    write.assert_not_called()
+
+
 async def test_send_command_bypasses_remote_control_when_option_enabled(
     hass: HomeAssistant, mock_coordinator_observe_session
 ) -> None:
@@ -2250,7 +2345,7 @@ async def test_send_command_bypasses_remote_control_when_option_enabled(
     remote control off, so a user who's confirmed that for their device can
     opt it out of the block entirely via the options flow
     (CONF_BYPASS_REMOTE_CONTROL, entry.options -- not entry.data)."""
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from custom_components.localthings.registry.discovery import BoundEntity
     from custom_components.localthings.registry.entities import NumberDesc
@@ -2447,7 +2542,7 @@ async def test_the_newer_of_two_entries_dials_from_its_own_port(
     from datetime import timedelta
 
     from homeassistant.const import CONF_HOST
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from custom_components.localthings.const import DOMAIN
 

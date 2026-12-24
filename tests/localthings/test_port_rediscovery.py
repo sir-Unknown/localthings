@@ -8,17 +8,19 @@ appliance that is simply off isn't asked every poll.
 
 from __future__ import annotations
 
+import threading
 from typing import Any
 from unittest.mock import patch
 
 import pytest
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 from smartthings_local.errors import PeerInitiatedHandshakeError, SessionError
 
 from custom_components.localthings import coordinator as coordinator_module
 from custom_components.localthings import probing
 from custom_components.localthings.const import (
+    AUTH_CERTIFICATE,
     AUTH_PSK,
     CONF_AUTH_CARRIER,
     CONF_DEVICE_TOKEN,
@@ -93,6 +95,7 @@ class _Appliance:
         *,
         probe_scan: bool = False,
         include_current: bool = False,
+        on_silent=None,
     ) -> int | None:
         self.lookups += 1
         self.include_current.append(include_current)
@@ -165,6 +168,117 @@ async def test_an_unreachable_appliance_is_looked_up_with_backoff(
     with pytest.raises(TimeoutError):
         coordinator._connect_session()
     assert appliance.lookups == 2
+
+
+DEAD_PORT = 52278
+
+
+@pytest.fixture
+def dead_advertisement(appliance, monkeypatch):
+    """The appliance advertises DEAD_PORT; `scan` is what a ClientHello finds."""
+    scan: list[int] = []
+    scans: list[tuple[int, ...]] = []
+
+    def _lookup(*args, **kwargs) -> int:
+        appliance.lookups += 1
+        return DEAD_PORT
+
+    def _scan(host: str, skip: tuple[int, ...]) -> list[int]:
+        scans.append(skip)
+        return scan
+
+    monkeypatch.setattr(probing, "moved_secure_port", _lookup)
+    monkeypatch.setattr(probing, "answering_secure_ports", _scan)
+    return scan, scans
+
+
+async def test_a_dead_advertised_port_is_scanned_past(
+    hass: HomeAssistant, appliance, dead_advertisement
+) -> None:
+    """#1218: the washer kept advertising a port that no longer answered."""
+    scan, scans = dead_advertisement
+    scan.append(NEW_PORT)
+    coordinator = _coordinator(hass)
+
+    await hass.async_add_executor_job(coordinator._connect_session)
+
+    assert appliance.dialled == [OLD_PORT, DEAD_PORT, NEW_PORT]
+    assert scans == [(OLD_PORT, DEAD_PORT)]
+    coordinator._mark_device_answered()
+    assert coordinator._entry.data[CONF_PORT] == NEW_PORT
+
+
+async def test_a_dead_advertised_port_does_not_grow_the_backoff(
+    hass: HomeAssistant, appliance, dead_advertisement, monkeypatch
+) -> None:
+    coordinator = _coordinator(hass)
+    clock = [1000.0]
+    monkeypatch.setattr(coordinator_module.time, "monotonic", lambda: clock[0])
+
+    for expected in range(1, 6):
+        for _ in range(2):  # the second falls within the step
+            with pytest.raises(TimeoutError):
+                coordinator._connect_session()
+        assert appliance.lookups == expected
+        clock[0] += coordinator._REDISCOVERY_BACKOFF_MIN_S
+
+
+async def test_a_flat_board_is_not_scanned_twice(
+    hass: HomeAssistant, appliance, dead_advertisement
+) -> None:
+    coordinator = _coordinator(hass, **{CONF_READ_MODE: READ_MODE_PER_HREF})
+    with pytest.raises(TimeoutError):
+        coordinator._connect_session()
+    assert dead_advertisement[1] == []
+
+
+async def test_every_port_that_answers_the_scan_is_tried(
+    hass: HomeAssistant, appliance, dead_advertisement
+) -> None:
+    other = 49154
+    dead_advertisement[0].extend([other, NEW_PORT])
+    coordinator = _coordinator(hass)
+
+    await hass.async_add_executor_job(coordinator._connect_session)
+
+    assert appliance.dialled == [OLD_PORT, DEAD_PORT, other, NEW_PORT]
+    assert coordinator._moved_port == NEW_PORT
+
+
+@pytest.mark.parametrize("reported", ["0d9c8b7a-6f5e-4d3c-8b2a-19f8e7d6c5b4", None])
+async def test_a_scanned_port_must_prove_the_device_on_a_certificate_entry(
+    hass: HomeAssistant, appliance, dead_advertisement, reported
+) -> None:
+    """An advertised port isn't checked there; one found by scanning is."""
+    dead_advertisement[0].append(NEW_PORT)
+    appliance.device_id = reported
+    coordinator = _coordinator(hass, **{CONF_AUTH_CARRIER: AUTH_CERTIFICATE})
+
+    with pytest.raises(TimeoutError):
+        coordinator._connect_session()
+    assert appliance.dialled[-1] == NEW_PORT
+    assert coordinator._session is None
+    assert coordinator._moved_port is None
+
+
+async def test_a_scanned_port_of_another_device_is_not_this_ones_failure(
+    hass: HomeAssistant, appliance, dead_advertisement
+) -> None:
+    dead_advertisement[0].append(NEW_PORT)
+    appliance.device_id = "0d9c8b7a-6f5e-4d3c-8b2a-19f8e7d6c5b4"
+    coordinator = _coordinator(hass)
+
+    with pytest.raises(TimeoutError):
+        coordinator._connect_session()
+    assert coordinator._session is None
+    assert coordinator._moved_port is None
+
+
+def test_the_answering_port_skips_dead_ports_and_5684(monkeypatch) -> None:
+    live = [MULTICAST_SECURE_PORT, OLD_PORT, NEW_PORT]
+    monkeypatch.setattr(probing, "_clienthello_scan", lambda host, ports: live)
+    assert probing.answering_secure_ports(HOST, (OLD_PORT, DEAD_PORT)) == [NEW_PORT]
+    assert probing.answering_secure_ports(HOST, (OLD_PORT, NEW_PORT)) == []
 
 
 async def test_the_backoff_is_capped(hass: HomeAssistant, appliance, monkeypatch) -> None:
@@ -252,6 +366,68 @@ async def test_the_new_port_still_has_to_pass_the_binding_check(
     assert coordinator._session is None
     coordinator._mark_device_answered()
     assert coordinator._entry.data[CONF_PORT] == OLD_PORT
+
+
+async def test_a_silent_lookup_sweeps_in_the_background_off_the_session_lock(
+    hass: HomeAssistant, monkeypatch
+) -> None:
+    """The sweep can take SWEEP_TIMEOUT_S, so it must neither hold the session
+    lock nor run twice at once; a find makes the next lookup due at once."""
+    coordinator = _coordinator(hass)
+    coordinator._next_rediscovery_ts = 1e12
+
+    release = threading.Event()
+
+    def _sweep(host, stale_port, cancel):
+        release.wait(5)
+        return 45000
+
+    refreshes: list[int] = []
+
+    async def _refresh() -> None:
+        refreshes.append(1)
+
+    monkeypatch.setattr(probing, "sweep_for_moved_port", _sweep)
+    monkeypatch.setattr(coordinator, "async_request_refresh", _refresh)
+
+    async with coordinator._session_lock:
+        coordinator._start_sweep(OLD_PORT)
+        task = coordinator._sweep_task
+        assert task is not None
+        coordinator._start_sweep(OLD_PORT)  # one at a time
+        assert coordinator._sweep_task is task
+        release.set()
+        await task  # completes while the session lock is held elsewhere
+
+    assert refreshes == [1]
+    assert coordinator._next_rediscovery_ts == 0.0
+
+
+async def test_a_sweep_that_finds_nothing_requests_no_refresh(
+    hass: HomeAssistant, monkeypatch
+) -> None:
+    coordinator = _coordinator(hass)
+    refreshes: list[int] = []
+
+    async def _refresh() -> None:
+        refreshes.append(1)
+
+    monkeypatch.setattr(probing, "sweep_for_moved_port", lambda host, stale, cancel: None)
+    monkeypatch.setattr(coordinator, "async_request_refresh", _refresh)
+
+    coordinator._start_sweep(OLD_PORT)
+    assert coordinator._sweep_task is not None
+    await coordinator._sweep_task
+
+    assert refreshes == []
+
+
+async def test_closing_cancels_the_sweep_thread(hass: HomeAssistant) -> None:
+    coordinator = _coordinator(hass)
+    await coordinator.async_close()
+    assert coordinator._sweep_cancel.is_set()
+    coordinator._start_sweep(OLD_PORT)  # a late lookup after close starts nothing
+    assert coordinator._sweep_task is None
 
 
 async def test_a_legacy_bridge_entry_is_never_looked_up(hass: HomeAssistant, appliance) -> None:
@@ -446,7 +622,9 @@ def test_startup_rediscovery_uses_the_stored_read_mode(hass: HomeAssistant) -> N
     per-href board advertises nothing in plaintext."""
     calls = []
 
-    def _recorder(host, current, device_id=None, *, probe_scan=False, include_current=False):
+    def _recorder(
+        host, current, device_id=None, *, probe_scan=False, include_current=False, on_silent=None
+    ):
         calls.append(probe_scan)
 
     with patch.object(probing, "moved_secure_port", _recorder):
@@ -465,10 +643,68 @@ def test_a_board_proven_to_have_device0_is_not_probe_scanned(hass: HomeAssistant
     with patch.object(
         probing,
         "moved_secure_port",
-        lambda host, current, device_id=None, *, probe_scan=False, include_current=False: (
-            calls.append(probe_scan)
-        ),
+        lambda host, current, device_id=None, *, probe_scan=False, **_: calls.append(probe_scan),
     ):
         coordinator._rediscover_port(40294)
 
     assert calls == [False]
+
+
+def test_ephemeral_source_port_entry_opens_session_with_no_local_port(hass: HomeAssistant) -> None:
+    from custom_components.localthings.const import CONF_EPHEMERAL_SOURCE_PORT
+
+    coordinator = _coordinator(hass, **{CONF_EPHEMERAL_SOURCE_PORT: True})
+    seen_kwargs: list[dict] = []
+
+    class _Transport:
+        def connect(self):
+            pass
+
+    def _fake_create_transport(*args, **kwargs):
+        seen_kwargs.append(kwargs)
+        return _Transport()
+
+    with patch(
+        "custom_components.localthings.coordinator.create_transport",
+        side_effect=_fake_create_transport,
+    ):
+        coordinator._open_session(OLD_PORT)
+
+    assert len(seen_kwargs) == 1
+    assert seen_kwargs[0].get("local_port") is None
+    assert seen_kwargs[0].get("href_backoff") is coordinator._href_backoff
+
+
+def test_normal_entry_opens_fixed_source_port_and_does_not_retry_ephemeral(
+    hass: HomeAssistant,
+) -> None:
+    from custom_components.localthings.const import CONF_EPHEMERAL_SOURCE_PORT
+    from custom_components.localthings.coordinator import _local_source_port
+
+    coordinator = _coordinator(hass)
+    seen_local_ports: list[int | None] = []
+
+    class _TimeoutTransport:
+        closed = False
+
+        def connect(self):
+            raise TimeoutError("appliance is off")
+
+        def close(self):
+            self.closed = True
+
+    def _fake_create_transport(*args, **kwargs):
+        seen_local_ports.append(kwargs.get("local_port"))
+        return _TimeoutTransport()
+
+    with (
+        patch(
+            "custom_components.localthings.coordinator.create_transport",
+            side_effect=_fake_create_transport,
+        ),
+        pytest.raises(TimeoutError),
+    ):
+        coordinator._open_session(OLD_PORT)
+
+    assert seen_local_ports == [_local_source_port(HOST, set())]
+    assert CONF_EPHEMERAL_SOURCE_PORT not in coordinator._entry.data

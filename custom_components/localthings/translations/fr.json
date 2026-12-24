@@ -1,6 +1,21 @@
 {
   "entity": {
     "binary_sensor": {
+      "compressor": {
+        "name": "Compresseur en marche"
+      },
+      "water_pump": {
+        "name": "Pompe à eau en marche"
+      },
+      "backup_heater": {
+        "name": "Chauffage d'appoint en marche"
+      },
+      "dhw_flow": {
+        "name": "Débit d'eau chaude sanitaire"
+      },
+      "zone1_flow": {
+        "name": "Débit d'eau de la zone 1"
+      },
       "auto_clean_running": {
         "name": "Nettoyage automatique en cours"
       },
@@ -131,7 +146,7 @@
         "name": "Prélavage sélectionné"
       },
       "delay_wash_set": {
-        "name": "Départ différé programmé"
+        "name": "Fin différée programmée"
       },
       "stick_ble_connected": {
         "name": "Aspirateur balai connecté en BLE"
@@ -234,6 +249,9 @@
       "diagnosis_start": {
         "name": "Lancer le diagnostic"
       },
+      "auto_clean_start": {
+        "name": "Lancer le nettoyage automatique"
+      },
       "auto_clean_stop": {
         "name": "Arrêter le nettoyage automatique"
       },
@@ -254,6 +272,9 @@
       },
       "filter_reset": {
         "name": "Réinitialiser le filtre à eau"
+      },
+      "freeze_wash_start": {
+        "name": "Démarrer Freeze Wash"
       },
       "filter_time_reset": {
         "name": "Réinitialiser la durée du filtre"
@@ -341,6 +362,9 @@
             }
           }
         }
+      },
+      "hood_fan": {
+        "name": "Ventilateur de la hotte"
       }
     },
     "light": {
@@ -355,6 +379,9 @@
       },
       "drum_light": {
         "name": "Éclairage du tambour"
+      },
+      "hood_light": {
+        "name": "Éclairage de la hotte"
       }
     },
     "number": {
@@ -363,6 +390,9 @@
       },
       "delay_start_hours": {
         "name": "Départ différé"
+      },
+      "delay_end_hours": {
+        "name": "Fin différée"
       },
       "dispense_capacity": {
         "name": "Quantité distribuée"
@@ -417,6 +447,9 @@
       },
       "channel_level_center": {
         "name": "Niveau central"
+      },
+      "channel_level_front": {
+        "name": "Niveau avant"
       },
       "channel_level_front_top": {
         "name": "Niveau avant haut"
@@ -574,12 +607,12 @@
           "03": "Élevée"
         }
       },
-      "detergent_water_hardness": {
-        "name": "Dureté de l'eau pour le dosage de lessive",
+      "detergent_concentration": {
+        "name": "Concentration de la lessive",
         "state": {
-          "01": "Douce",
-          "02": "Moyenne",
-          "03": "Dure"
+          "01": "1x",
+          "02": "2x",
+          "03": "3x"
         }
       },
       "dishwasher_cycle": {
@@ -604,7 +637,9 @@
           "a8": "Express",
           "8c": "Extra silencieux",
           "88": "Autonettoyage",
-          "87": "Rinçage seul"
+          "87": "Rinçage seul",
+          "01": "Prélavage",
+          "13": "Contenants à boisson"
         }
       },
       "dishwasher_cycle_dw8700b": {
@@ -631,6 +666,26 @@
           "88": "Autonettoyage",
           "87": "Rinçage seul",
           "01": "Prélavage"
+        }
+      },
+      "dishwasher_cycle_dw8000f": {
+        "name": "Programme",
+        "state": {
+          "83": "Normale",
+          "0e": "Lavage IA",
+          "07": "Nettoyage automatique",
+          "06": "Biberon",
+          "0a": "Bain de vapeur",
+          "0b": "Rinçage et séchage",
+          "03": "Séchage uniquement",
+          "8e": "Plastique",
+          "80": "Délicat",
+          "04": "Nettoyage express en panier supérieur",
+          "14": "Rapide",
+          "05": "Rinçage à froid",
+          "a7": "Intense",
+          "13": "Contenants à boisson",
+          "0f": "Nuit"
         }
       },
       "dispense_type": {
@@ -680,7 +735,19 @@
           "b0": "Accessoires",
           "92": "Lavage à l'air",
           "b4": "Vêtements d'extérieur",
-          "95": "Séchage minuté"
+          "95": "Séchage minuté",
+          "f1": "Coton",
+          "2c": "Synthétiques",
+          "23": "Délicat",
+          "ce": "Draps",
+          "56": "Serviettes",
+          "24": "Séchage minuté",
+          "25": "Séchage rapide",
+          "ec": "Chemises",
+          "0b": "Rafraîchissement à l'air",
+          "0d": "Soin de la literie à l'air",
+          "0c": "Assainissement à l'air",
+          "87": "Séchage sur grille"
         }
       },
       "dryer_cycle_table_03": {
@@ -817,6 +884,18 @@
           "cv_ttype_kimchi_cold": "Kimchi, fort"
         }
       },
+      "rinse_aid_dose": {
+        "name": "Dose par rinçage",
+        "state": {
+          "0": "Arrêt",
+          "1": "Très faible",
+          "2": "Faible",
+          "3": "Moyen/faible",
+          "4": "Moyen",
+          "5": "Élevée",
+          "6": "Très élevée"
+        }
+      },
       "heated_dry": {
         "name": "Séchage intelligent",
         "state": {
@@ -850,6 +929,13 @@
         "state": {
           "low": "Faible",
           "high": "Élevée"
+        }
+      },
+      "range_temperature_unit": {
+        "name": "Unité de température",
+        "state": {
+          "celsius": "°C",
+          "fahrenheit": "°F"
         }
       },
       "cooking_mode": {
@@ -1071,7 +1157,14 @@
           "medium": "Moyenne",
           "high": "Élevée",
           "extra_low": "Très faible",
-          "extra_high": "Très élevée"
+          "extra_high": "Très élevée",
+          "400": "400 tr/min",
+          "600": "600 tr/min",
+          "800": "800 tr/min",
+          "1000": "1000 tr/min",
+          "1200": "1200 tr/min",
+          "1400": "1400 tr/min",
+          "1600": "1600 tr/min"
         }
       },
       "wash_temperature": {
@@ -1083,7 +1176,16 @@
           "warm": "Tiède",
           "hot": "Chaude",
           "extra_hot": "Très chaude",
-          "tap_cold": "Froide du robinet"
+          "tap_cold": "Froide du robinet",
+          "20": "20 °C",
+          "30": "30 °C",
+          "40": "40 °C",
+          "60": "60 °C",
+          "70": "70 °C",
+          "75": "75 °C",
+          "80": "80 °C",
+          "90": "90 °C",
+          "95": "95 °C"
         }
       },
       "washer_cycle_table_00": {
@@ -1170,7 +1272,14 @@
           "dc": "Rapide 15'",
           "e3": "Lavage quotidien",
           "e4": "Anti-allergènes",
-          "e7": "Lavage + séchage rapide"
+          "e7": "Lavage + séchage rapide",
+          "be": "Coton",
+          "bf": "Laine",
+          "c2": "Spécial bébé",
+          "e5": "Serviettes",
+          "c3": "Vêtements d'extérieur",
+          "c1": "Power Bubble",
+          "3c": "Économie d'énergie"
         }
       },
       "washer_cycle_table_02": {
@@ -1290,7 +1399,11 @@
           "ad": "AI OptiWash + séchage",
           "59": "Repassage facile",
           "a8": "Séchage minuté",
-          "aa": "Aération"
+          "aa": "Aération",
+          "92": "Jeans",
+          "91": "Économie d'énergie",
+          "4f": "Nettoyage du tambour Éco",
+          "4d": "Nettoyage du tambour intensif"
         }
       },
       "washer_dry_level": {
@@ -1430,6 +1543,14 @@
           "windfree": "Wind-Free",
           "aidirect": "IA direct",
           "aiindirect": "IA indirect"
+        }
+      },
+      "motion_detect_wind": {
+        "name": "Mode du flux d'air selon les mouvements",
+        "state": {
+          "off": "Désactivé",
+          "direct": "Direct",
+          "indirect": "Indirect"
         }
       },
       "wash_zone": {
@@ -1573,9 +1694,104 @@
       },
       "horizontal_angle": {
         "name": "Angle horizontal des volets"
+      },
+      "erv_mode": {
+        "name": "Mode",
+        "state": {
+          "auto": "Auto",
+          "heatex": "Échange de chaleur",
+          "bypass": "Bypass",
+          "sleep": "Sommeil"
+        }
+      },
+      "erv_fan_speed": {
+        "name": "Vitesse du ventilateur"
+      },
+      "dryer_cycle_table_03_dv8000ck": {
+        "name": "Programme",
+        "state": {
+          "01": "Normal",
+          "06": "Séchage minuté",
+          "16": "Coton",
+          "17": "Super rapide",
+          "18": "Synthétiques",
+          "19": "Délicat",
+          "20": "Prêt à repasser",
+          "21": "Soin hygiène",
+          "22": "Séchage silencieux",
+          "23": "Séchage rapide 35'",
+          "24": "Air froid",
+          "25": "Air chaud",
+          "26": "Lavage à l'air",
+          "27": "Séchage minuté",
+          "29": "Séchage IA",
+          "2a": "Soin hygiène+",
+          "1a": "Laine",
+          "1b": "Draps",
+          "1c": "Chemises",
+          "43": "Chemises",
+          "1d": "Serviettes",
+          "1e": "Vêtements d'extérieur",
+          "1f": "Charge mixte",
+          "2b": "Séchage du tambour",
+          "4c": "Rafraîchissement à l'air",
+          "51": "Coton Éco",
+          "53": "Séchage IA+",
+          "4e": "Autoséchage",
+          "02": "Séchage IA",
+          "03": "Super rapide",
+          "05": "Draps",
+          "07": "Délicat",
+          "09": "Chemises",
+          "0b": "Soin doudounes",
+          "0c": "Vêtements d'extérieur imperméables",
+          "0e": "Serviettes",
+          "0f": "Laine",
+          "11": "Air froid",
+          "28": "Désinfection intérieure à l'air chaud",
+          "37": "Chemisiers",
+          "38": "Prêt à repasser",
+          "39": "Déshumidification de la pièce",
+          "3a": "Soin hygiène",
+          "3b": "Draps/Dépoussiérage",
+          "3c": "Vêtements de sport",
+          "3d": "Jean",
+          "2f": "Intensif",
+          "30": "Vêtements de sport",
+          "32": "Repassage facile",
+          "33": "Désinfection vapeur+",
+          "34": "Rafraîchissement vapeur",
+          "35": "Anti-froissage",
+          "36": "Aération",
+          "3e": "Petite charge",
+          "2e": "Éco normal",
+          "42": "Rafraîchissement",
+          "44": "Séchage rapide",
+          "47": "Séchage spécial animaux",
+          "0d": "Grille de séchage",
+          "48": "Entretien de la pièce+"
+        }
       }
     },
     "sensor": {
+      "flow_temperature": {
+        "name": "Température de sortie d'eau"
+      },
+      "return_temperature": {
+        "name": "Température d'entrée d'eau"
+      },
+      "flow_rate": {
+        "name": "Débit d'eau"
+      },
+      "water_pressure": {
+        "name": "Pression d'eau"
+      },
+      "outdoor_operating_mode": {
+        "name": "Mode de fonctionnement de l'unité extérieure",
+        "state": {
+          "heating": "Chauffage"
+        }
+      },
       "welcome_lighting_sense_level": {
         "name": "Niveau de détection de l'éclairage d'accueil",
         "state": {
@@ -1607,7 +1823,10 @@
         "name": "État de l'analyse de l'air"
       },
       "alarm_code": {
-        "name": "Code d'alarme"
+        "name": "Code d'alarme",
+        "state": {
+          "none": "Aucune"
+        }
       },
       "auto_ventilation_action": {
         "name": "Action de ventilation automatique"
@@ -1634,6 +1853,7 @@
         "name": "Mode de connexion",
         "state": {
           "observe": "Push (observe)",
+          "partial": "Push partiel",
           "poll": "Interrogation périodique"
         }
       },
@@ -1772,7 +1992,6 @@
       "quick_wash": {
         "name": "Lavage rapide",
         "state": {
-          "not_used": "Non disponible",
           "off": "Désactivé",
           "on": "Activé"
         }
@@ -1854,7 +2073,10 @@
         "name": "{instance_name} : température"
       },
       "job_beginning_status": {
-        "name": "État de démarrage du programme"
+        "name": "État de démarrage du programme",
+        "state": {
+          "none": "Aucun"
+        }
       },
       "last_air_sensing_level": {
         "name": "Dernier niveau d'analyse de l'air"
@@ -1954,7 +2176,7 @@
           "finish": "Terminé",
           "steaming": "Vapeur",
           "airwashing": "Lavage à l'air",
-          "aidrying": "Séchage",
+          "aidrying": "Séchage IA",
           "drying": "Séchage",
           "dryingwithdooropen": "Aération",
           "cooling": "Refroidissement",
@@ -2419,6 +2641,9 @@
       "air_purify": {
         "name": "Purification de l'air"
       },
+      "humidifier": {
+        "name": "Humidificateur"
+      },
       "auto_clean": {
         "name": "Nettoyage automatique"
       },
@@ -2692,6 +2917,9 @@
       "auto_power_down": {
         "name": "Arrêt automatique"
       },
+      "sound_grouping": {
+        "name": "Regroupement du son"
+      },
       "auto_update": {
         "name": "Mise à jour automatique"
       },
@@ -2730,6 +2958,12 @@
       },
       "ai_energy_mode": {
         "name": "Mode Énergie IA"
+      },
+      "erv_power": {
+        "name": "Ventilation"
+      },
+      "front_vent": {
+        "name": "Aération avant"
       }
     },
     "time": {
@@ -2816,25 +3050,29 @@
         "title": "Ajouter un appareil Samsung",
         "description": "Saisissez l'adresse IP de votre appareil Samsung. LocalThings le configure automatiquement avec un certificat auto-signé — la plupart des appareils n'ont besoin de rien d'autre.",
         "data": {
-          "host": "Adresse IP"
+          "host": "Adresse IP",
+          "use_max_fragment_length": "Utiliser max_fragment_length"
         },
         "data_description": {
-          "host": "Adresse IP locale de votre appareil Samsung (par exemple 192.168.1.50)."
+          "host": "Adresse IP locale de votre appareil Samsung (par exemple 192.168.1.50).",
+          "use_max_fragment_length": "Pour les appareils qui se déconnectent du Wi-Fi pendant la configuration. La configuration l'essaie déjà d'elle-même après un handshake expiré ; cochez pour l'utiliser dès le départ."
         }
       },
       "user_reuse": {
         "title": "Ajouter un appareil Samsung",
         "description": "Saisissez l'adresse IP de votre appareil Samsung. Les identifiants de l'autorité de certification (CA) d'un appareil LocalThings existant seront réutilisés.",
         "data": {
-          "host": "Adresse IP"
+          "host": "Adresse IP",
+          "use_max_fragment_length": "Utiliser max_fragment_length"
         },
         "data_description": {
-          "host": "Adresse IP locale de votre appareil Samsung (par exemple 192.168.1.50)."
+          "host": "Adresse IP locale de votre appareil Samsung (par exemple 192.168.1.50).",
+          "use_max_fragment_length": "Pour les appareils qui se déconnectent du Wi-Fi pendant la configuration. La configuration l'essaie déjà d'elle-même après un handshake expiré ; cochez pour l'utiliser dès le départ."
         }
       },
       "credential": {
         "title": "Certificat refusé",
-        "description": "{host} a refusé le certificat automatique. Certains appareils acceptent une clé pré-partagée à la place d'un certificat. LocalThings ne peut pas obtenir cette clé lui-même : importez-en une que vous possédez déjà. Un certificat CA AC14K_M est également proposé, mais aucun appareil ayant refusé le certificat automatique n'a été signalé comme l'acceptant.\n\nNous cherchons encore à comprendre les appareils qui utilisent une clé pré-partagée, et vous risquez de rencontrer des problèmes avec eux. Notre plan, ce que nous avons découvert jusqu'ici et un espace pour laisser vos retours se trouvent dans le [ticket #435]({issue_url}).",
+        "description": "{host} a refusé le certificat automatique, et ses métadonnées de sécurité non chiffrées n'indiquent pas quel identifiant il accepte à la place. Certains appareils acceptent une clé pré-partagée, que LocalThings ne peut pas obtenir lui-même : importez-en une que vous possédez déjà. D'autres vérifient le certificat auprès de la CA AC14K_M de Samsung.\n\nNous cherchons encore à comprendre les appareils qui utilisent une clé pré-partagée, et vous risquez de rencontrer des problèmes avec eux. La page [Obtention des identifiants]({guide_url}) décrit ce que des propriétaires ont essayé jusqu'ici pour obtenir une clé, les risques, et comment vérifier une clé avant de l'importer.",
         "menu_options": {
           "psk_owner": "Importer une clé pré-partagée de propriétaire",
           "psk_peer": "Importer une clé pré-partagée de pair",
@@ -2843,7 +3081,7 @@
       },
       "credential_psk": {
         "title": "Cet appareil utilise probablement une clé pré-partagée",
-        "description": "{host} a refusé le certificat automatique, et ses métadonnées de sécurité non chiffrées indiquent qu'il s'authentifie plutôt avec une clé pré-partagée. LocalThings ne peut pas obtenir cette clé lui-même : importez-en une que vous possédez déjà. Un certificat CA AC14K_M est également proposé, mais aucun appareil ayant refusé le certificat automatique n'a été signalé comme l'acceptant.\n\nNous cherchons encore à comprendre les appareils qui utilisent une clé pré-partagée, et vous risquez de rencontrer des problèmes avec eux. Notre plan, ce que nous avons découvert jusqu'ici et un espace pour laisser vos retours se trouvent dans le [ticket #435]({issue_url}).",
+        "description": "{host} a refusé le certificat automatique, et ses métadonnées de sécurité non chiffrées indiquent qu'il s'authentifie plutôt avec une clé pré-partagée. LocalThings ne peut pas obtenir cette clé lui-même : importez-en une que vous possédez déjà.\n\nNous cherchons encore à comprendre les appareils qui utilisent une clé pré-partagée, et vous risquez de rencontrer des problèmes avec eux. La page [Obtention des identifiants]({guide_url}) décrit ce que des propriétaires ont essayé jusqu'ici pour obtenir une clé, les risques, et comment vérifier une clé avant de l'importer.",
         "menu_options": {
           "psk_owner": "Importer une clé pré-partagée de propriétaire",
           "psk_peer": "Importer une clé pré-partagée de pair",
@@ -2852,7 +3090,7 @@
       },
       "credential_timeout": {
         "title": "L'appareil ne répond plus",
-        "description": "{host} a répondu sur le port de son API locale mais a cessé de répondre pendant la négociation du certificat, même après une nouvelle tentative. Certains appareils font cela lorsqu'ils acceptent une clé pré-partagée à la place d'un certificat. D'autres maintiennent encore une ancienne connexion, que le redémarrage de l'appareil libère. Si vous venez de le redémarrer, réessayez. Sinon, importez une clé pré-partagée que vous possédez déjà : LocalThings ne peut pas l'obtenir lui-même. Un certificat CA AC14K_M est également proposé, mais aucun appareil ayant ignoré le certificat automatique n'a été signalé comme l'acceptant.\n\nNous cherchons encore à comprendre les appareils qui utilisent une clé pré-partagée, et vous risquez de rencontrer des problèmes avec eux. Notre plan, ce que nous avons découvert jusqu'ici et un espace pour laisser vos retours se trouvent dans le [ticket #435]({issue_url}).",
+        "description": "{host} a répondu sur le port de son API locale mais a cessé de répondre pendant la négociation du certificat, même après une nouvelle tentative. Certains appareils font cela lorsqu'ils ont besoin d'un autre identifiant que le certificat automatique. D'autres maintiennent encore une ancienne connexion, que le redémarrage de l'appareil libère. Si vous venez de le redémarrer, réessayez. Sinon, choisissez un identifiant. LocalThings ne peut pas obtenir de clé pré-partagée lui-même : n'en importez une que si vous la possédez déjà.\n\nNous cherchons encore à comprendre les appareils qui utilisent une clé pré-partagée, et vous risquez de rencontrer des problèmes avec eux. La page [Obtention des identifiants]({guide_url}) décrit ce que des propriétaires ont essayé jusqu'ici pour obtenir une clé, les risques, et comment vérifier une clé avant de l'importer.",
         "menu_options": {
           "retry_probe": "Réessayer",
           "psk_owner": "Importer une clé pré-partagée de propriétaire",
@@ -2862,7 +3100,7 @@
       },
       "ca_rejected": {
         "title": "Certificat toujours refusé",
-        "description": "{host} a également refusé le certificat signé par cette CA. Cela correspond à tous les signalements à ce jour : aucun appareil ayant refusé le certificat automatique n'a accepté de CA AC14K_M. Il accepte peut-être une clé pré-partagée à la place. Le journal de Home Assistant indique l'alerte exacte.\n\nNous cherchons encore à comprendre les appareils qui utilisent une clé pré-partagée, et vous risquez de rencontrer des problèmes avec eux. Notre plan, ce que nous avons découvert jusqu'ici et un espace pour laisser vos retours se trouvent dans le [ticket #435]({issue_url}).",
+        "description": "{host} a également refusé le certificat signé par cette CA. Vérifiez que vous avez collé la CA AC14K_M et la clé correspondante, ou importez plutôt une clé pré-partagée : l'appareil en accepte peut-être une. Le journal de Home Assistant indique l'alerte exacte.\n\nNous cherchons encore à comprendre les appareils qui utilisent une clé pré-partagée, et vous risquez de rencontrer des problèmes avec eux. La page [Obtention des identifiants]({guide_url}) décrit ce que des propriétaires ont essayé jusqu'ici pour obtenir une clé, les risques, et comment vérifier une clé avant de l'importer.",
         "menu_options": {
           "psk_owner": "Importer une clé pré-partagée de propriétaire",
           "psk_peer": "Importer une clé pré-partagée de pair",
@@ -2871,7 +3109,7 @@
       },
       "fallback_ca": {
         "title": "Certificat CA AC14K_M",
-        "description": "Collez le certificat CA AC14K_M et sa clé privée. LocalThings s'en sert pour signer un certificat d'appareil pour {host}.",
+        "description": "Certains appareils vérifient le certificat auprès de la CA AC14K_M de Samsung et refusent le certificat automatique autosigné. Collez le certificat CA AC14K_M et sa clé privée. LocalThings s'en sert pour signer un certificat d'appareil pour {host}.",
         "data": {
           "ca_cert_pem": "Certificat CA (PEM)",
           "ca_key_pem": "Clé privée de la CA (PEM)"
@@ -2883,7 +3121,7 @@
       },
       "psk_owner": {
         "title": "Clé pré-partagée de propriétaire",
-        "description": "Saisissez la clé pré-partagée de propriétaire détenue pour {host}. L'identité est l'UUID du propriétaire OCF, renseigné automatiquement lorsque l'appareil en indique un. LocalThings vérifie la clé auprès de l'appareil, et enregistre quel appareil a répondu, avant de l'ajouter.\n\nNous cherchons encore à comprendre les appareils qui utilisent une clé pré-partagée, et vous risquez de rencontrer des problèmes avec eux. Notre plan, ce que nous avons découvert jusqu'ici et un espace pour laisser vos retours se trouvent dans le [ticket #435]({issue_url}).",
+        "description": "Saisissez la clé pré-partagée de propriétaire détenue pour {host}. L'identité est l'UUID du propriétaire OCF, renseigné automatiquement lorsque l'appareil en indique un. LocalThings vérifie la clé auprès de l'appareil, et enregistre quel appareil a répondu, avant de l'ajouter.\n\nNous cherchons encore à comprendre les appareils qui utilisent une clé pré-partagée, et vous risquez de rencontrer des problèmes avec eux. La page [Obtention des identifiants]({guide_url}) décrit ce que des propriétaires ont essayé jusqu'ici pour obtenir une clé, les risques, et comment vérifier une clé avant de l'importer.",
         "data": {
           "psk_identity": "Identité (UUID du propriétaire)",
           "psk_key": "Clé"
@@ -2894,7 +3132,7 @@
       },
       "psk_peer": {
         "title": "Clé pré-partagée de pair",
-        "description": "Saisissez l'identifiant de pair (pairwise) installé sur {host} en plus de la propriété Samsung, exactement tel que l'outil qui l'a installé l'a indiqué. Ni l'identité ni la clé ne peuvent être lues depuis l'appareil. LocalThings vérifie la clé auprès de l'appareil, et enregistre quel appareil a répondu, avant de l'ajouter.\n\nNous cherchons encore à comprendre les appareils qui utilisent une clé pré-partagée, et vous risquez de rencontrer des problèmes avec eux. Notre plan, ce que nous avons découvert jusqu'ici et un espace pour laisser vos retours se trouvent dans le [ticket #435]({issue_url}).",
+        "description": "Saisissez l'identifiant de pair (pairwise) installé sur {host} en plus de la propriété Samsung, exactement tel que l'outil qui l'a installé l'a indiqué. Ni l'identité ni la clé ne peuvent être lues depuis l'appareil. LocalThings vérifie la clé auprès de l'appareil, et enregistre quel appareil a répondu, avant de l'ajouter.\n\nNous cherchons encore à comprendre les appareils qui utilisent une clé pré-partagée, et vous risquez de rencontrer des problèmes avec eux. La page [Obtention des identifiants]({guide_url}) décrit ce que des propriétaires ont essayé jusqu'ici pour obtenir une clé, les risques, et comment vérifier une clé avant de l'importer.",
         "data": {
           "psk_identity": "Identité (UUID du pair)",
           "psk_key": "Clé"
@@ -2903,14 +3141,24 @@
           "psk_key": "32 ou 64 caractères hexadécimaux."
         }
       },
+      "tv_service_offline": {
+        "title": "Le service SmartThings du téléviseur est désactivé",
+        "description": "Si le téléviseur est éteint ou en veille, allumez-le et choisissez d'abord « Vérifier à nouveau sans modifier le téléviseur ».\n\nLa connexion à {host} fonctionne, mais le téléviseur signale que son propre service SmartThings est hors ligne et ne partage rien avec LocalThings.\n\nCe service fait partie du logiciel du téléviseur. Il relie le téléviseur à l'application SmartThings et répond aussi à LocalThings sur votre réseau local. Tant qu'il est hors ligne, le téléviseur peut afficher une image et fonctionner normalement tout en ignorant chaque requête.\n\nLocalThings peut envoyer au téléviseur une commande qui active ce service. Sur les deux modèles où nous avons vu ce problème, un téléviseur Q60C et un Smart Monitor M5, cela l'a résolu en 15 secondes.\n\nAvant de choisir, sachez que le téléviseur se reconnectera aussi au cloud SmartThings de Samsung et que LocalThings ne peut pas désactiver le service ensuite. Si vous ne le souhaitez pas, laissez le téléviseur tel quel et fermez cette fenêtre.\n\nL'opération peut prendre quelques minutes.",
+        "menu_options": {
+          "tv_service_enable": "Activer le service et continuer",
+          "tv_service_retry": "Vérifier à nouveau sans modifier le téléviseur"
+        }
+      },
       "reconfigure": {
         "title": "Modifier l'adresse de l'appareil",
         "description": "Saisissez l'adresse IP actuelle de l'appareil. Tout le reste de cet appareil reste inchangé — ses entités, son historique et ses automatisations sont conservés.",
         "data": {
-          "host": "Adresse IP"
+          "host": "Adresse IP",
+          "use_max_fragment_length": "Utiliser max_fragment_length"
         },
         "data_description": {
-          "host": "Adresse IP locale de votre appareil Samsung (par exemple 192.168.1.50)."
+          "host": "Adresse IP locale de votre appareil Samsung (par exemple 192.168.1.50).",
+          "use_max_fragment_length": "Coché : toujours l'utiliser. Décoché : d'abord un handshake normal, puis max_fragment_length seulement s'il expire."
         }
       },
       "confirm_unknown_type": {
@@ -2919,14 +3167,14 @@
       },
       "legacy_token": {
         "title": "Jeton d'appareil",
-        "description": "Cet appareil ({host}) utilise l'ancienne API locale de Samsung, qui nécessite un jeton d'appareil en plus du certificat.\n\nLaissez ce champ vide et validez pour que l'appareil en émette un : un jeton lui sera demandé et il le renverra à Home Assistant sur le port 8889. Activez d'abord le contrôle à distance (Smart Control) sur l'appareil, porte fermée, sinon il se déconnecte du Wi-Fi en quelques minutes et ne répond jamais. Cela prend jusqu'à une minute et demie.\n\nSi l'appareil ne peut pas joindre Home Assistant sur le port 8889, obtenez un jeton par un autre moyen et collez-le ici.",
+        "description": "Cet appareil ({host}) utilise l'ancienne API locale de Samsung, qui nécessite un jeton d'appareil en plus du certificat.\n\nLaissez ce champ vide et validez pour demander un jeton. Pendant que Home Assistant attend, activez Remote Control, Smart Control ou Smart Connect selon votre modèle, en suivant les instructions du manuel. Cela prend jusqu'à une minute et demie.\n\nAssurez-vous que l'appareil peut joindre Home Assistant sur le port 8889. S'il ne le peut pas, obtenez un jeton par un autre moyen et collez-le ici.",
         "data": {
           "device_token": "Jeton d'appareil (laisser vide pour en demander un)"
         }
       },
       "reauth_confirm": {
         "title": "Jeton d'appareil refusé",
-        "description": "{host} n'accepte plus son jeton d'appareil. Laissez ce champ vide et validez pour que l'appareil en émette un nouveau (contrôle à distance activé, porte fermée et port 8889 joignable sur Home Assistant), ou collez un jeton obtenu par un autre moyen.",
+        "description": "{host} n'accepte plus son jeton d'appareil. Laissez ce champ vide et validez pour en demander un nouveau. Pendant que Home Assistant attend, activez Remote Control, Smart Control ou Smart Connect selon votre modèle, en suivant les instructions du manuel. Assurez-vous que l'appareil peut joindre Home Assistant sur le port 8889. S'il ne le peut pas, obtenez un jeton par un autre moyen et collez-le ici.",
         "data": {
           "device_token": "Jeton d'appareil (laisser vide pour en demander un)"
         }
@@ -2941,17 +3189,17 @@
       }
     },
     "error": {
-      "no_response": "Aucune réponse de cette adresse IP — rien n'est revenu sur aucun des ports de la plage de l'API locale de l'appareil (UDP 49152-49160). Vérifiez que l'adresse IP est correcte, que l'appareil est allumé et sur le même réseau que Home Assistant, et qu'aucun pare-feu ne bloque le trafic UDP vers lui.",
-      "ports_closed": "Cette adresse IP est joignable, mais elle a activement refusé tous les ports de la plage de l'API locale (UDP 49152-49160) et n'a rien répondu sur le canal de découverte. Il ne s'agit très probablement pas d'un appareil Samsung, ou pas d'un appareil dont l'API locale est activée.",
-      "no_dtls_server": "Des ports de la plage de l'API locale sont joignables à cette adresse, mais rien n'y a répondu à une négociation DTLS. Vérifiez que l'adresse IP appartient bien à l'appareil et non à un autre équipement de votre réseau.",
+      "no_response": "Aucune réponse de cette adresse IP — rien n'est revenu sur aucun des ports de la plage de l'API locale de l'appareil (UDP 49152-49160). Vérifiez que l'adresse IP est correcte, que l'appareil est allumé et sur le même réseau que Home Assistant, et qu'aucun pare-feu ne bloque le trafic UDP vers lui. [Guide de dépannage]({troubleshooting_url})",
+      "ports_closed": "Cette adresse IP est joignable, mais elle a activement refusé tous les ports de la plage de l'API locale (UDP 49152-49160) et n'a rien répondu sur le canal de découverte. Il ne s'agit très probablement pas d'un appareil Samsung, ou pas d'un appareil dont l'API locale est activée. Si l'adresse est correcte, vérifiez le type de l'appareil sur [my.smartthings.com/advanced]({smartthings_url}) : LocalThings ne peut pas prendre en charge un appareil de type MQTT, car il se connecte uniquement au cloud de Samsung. [Guide de dépannage]({troubleshooting_url})",
+      "no_dtls_server": "Des ports de la plage de l'API locale sont joignables à cette adresse, mais rien n'y a répondu à une négociation DTLS. Vérifiez que l'adresse IP appartient bien à l'appareil et non à un autre équipement de votre réseau. Si l'adresse est correcte, vérifiez le type de l'appareil sur [my.smartthings.com/advanced]({smartthings_url}) : LocalThings ne peut pas prendre en charge un appareil de type MQTT, car il se connecte uniquement au cloud de Samsung. [Guide de dépannage]({troubleshooting_url})",
       "exec_memory_denied": "Home Assistant n'est pas autorisé à créer de la mémoire exécutable, dont la bibliothèque DTLS a besoin pour ses callbacks, si bien qu'aucune négociation n'a pu commencer. C'est un réglage de l'hôte de Home Assistant, pas un problème de l'appareil. Sur une installation systemd, définissez MemoryDenyWriteExecute=no (ou supprimez la ligne) dans l'unité de service de Home Assistant, puis redémarrez-le. Le réglage deny_execmem de SELinux et les noyaux durcis peuvent provoquer la même chose. Le journal de Home Assistant contient l'erreur exacte.",
       "appliance_no_dtls": "Cette adresse est bien celle d'un appareil Samsung — il s'est identifié comme {model} sur le canal de découverte non chiffré et a annoncé {port} comme port sécurisé — mais il n'y a jamais terminé de négociation DTLS. L'adresse n'est pas en cause. Vérifiez si le contrôle à distance ou un réglage similaire est désactivé sur le panneau de l'appareil, et consultez le journal de Home Assistant pour connaître l'échec exact.",
       "non_appliance_stack": "Quelque chose a répondu à cette adresse IP, mais uniquement un service OCF auxiliaire, pas celui de l'appareil. Si l'appareil est en veille, réveillez-le et réessayez. Sinon, Home Assistant doit être sur le même sous-réseau et le même VLAN que l'appareil, et pas sur un réseau Docker en mode bridge.",
       "multiple_appliances": "Plusieurs appareils Samsung répondent à cette adresse IP, et LocalThings ne sait pas encore choisir entre eux. Merci de le signaler sur le suivi des tickets de LocalThings en joignant le journal de Home Assistant.",
-      "handshake_timeout": "L'appareil a répondu sur le port de son API locale mais n'a jamais terminé la négociation DTLS, même après une nouvelle tentative. Réessayez. Si l'échec persiste, redémarrer l'appareil libère les connexions qu'il maintient encore ; le journal de Home Assistant indique l'échec exact.",
+      "handshake_timeout": "L'appareil a répondu sur le port de son API locale mais n'a jamais terminé la négociation DTLS, même après une nouvelle tentative. Réessayez. Si l'échec persiste, redémarrer l'appareil libère les connexions qu'il maintient encore ; le journal de Home Assistant indique l'échec exact. [Guide de dépannage]({troubleshooting_url})",
       "cert_rejected": "L'appareil a rejeté le certificat. Le certificat CA et la clé ne sont très probablement pas ceux de la CA AC14K_M à laquelle cet appareil fait confiance, ou ils ne forment pas une paire. Le journal de Home Assistant indique l'alerte exacte envoyée par l'appareil.",
-      "psk_rejected": "L'appareil a refusé la clé pré-partagée. L'identité ou la clé est incorrecte, ou elle appartient à un autre appareil ou à un propriétaire qui a changé depuis. Le journal de Home Assistant indique l'alerte exacte.",
-      "identity_unproven": "La clé a fonctionné, mais l'appareil n'a pas indiqué son identifiant d'appareil OCF via la connexion chiffrée : LocalThings ne peut donc pas confirmer quel appareil détient la clé et ne l'ajoutera pas. Réessayez pendant que l'appareil est actif. Si le problème persiste, signalez-le dans le [ticket #435]({issue_url}) en joignant le journal de Home Assistant.",
+      "psk_rejected": "L'appareil a refusé la clé pré-partagée. L'identité ou la clé est incorrecte, ou elle appartient à un autre appareil ou à un propriétaire qui a changé depuis. Le journal de Home Assistant indique l'alerte exacte. [Guide de dépannage]({troubleshooting_url})",
+      "identity_unproven": "La clé a fonctionné, mais l'appareil n'a pas indiqué son identifiant d'appareil OCF via la connexion chiffrée : LocalThings ne peut donc pas confirmer quel appareil détient la clé et ne l'ajoutera pas. Réessayez pendant que l'appareil est actif. Si le problème persiste, [ouvrez un ticket]({issues_url}) en joignant le journal de Home Assistant.",
       "invalid_psk_identity": "Saisissez l'identité sous forme d'UUID, par exemple 12345678-1234-1234-1234-123456789abc.",
       "psk_identity_zero_byte": "Cet UUID contient un octet nul que le transport installé ne peut pas envoyer. Conservez l'identité récupérée telle quelle.",
       "invalid_psk_key": "Saisissez la clé sous forme de 32 ou 64 caractères hexadécimaux.",
@@ -2959,15 +3207,18 @@
       "cloud_unreachable": "Impossible de joindre la passerelle cloud de Samsung pour récupérer l'UUID nécessaire à la création du certificat de cet appareil. Vérifiez l'accès à Internet de Home Assistant et réessayez.",
       "unexpected_response": "La connexion à l'appareil a réussi, mais il n'a pas renvoyé de description d'appareil exploitable. Il ne s'agit peut-être pas d'un appareil pris en charge par cette intégration. Le journal de Home Assistant indique ce qu'il a envoyé.",
       "tv_in_standby": "Le téléviseur est en veille. Allumez-le, puis réessayez.",
+      "tv_service_offline": "La connexion au téléviseur a réussi, mais son propre service SmartThings est hors ligne et, sans lui, le téléviseur ne partage rien sur le réseau local. Vérifiez dans l'application SmartThings que le téléviseur est connecté, puis réessayez.",
+      "tv_service_not_enabled": "Le service SmartThings du téléviseur n'a pas démarré ; le téléviseur ne partage donc toujours rien avec LocalThings. Éteignez puis rallumez le téléviseur, vérifiez dans l'application SmartThings qu'il est connecté, puis réessayez. Le journal de Home Assistant contient la réponse du téléviseur.",
       "cannot_connect": "Impossible de se connecter à l'appareil. Vérifiez que l'adresse IP est correcte et que l'appareil est allumé et connecté à votre réseau.",
       "invalid_ca": "Le certificat CA ou la clé privée n'a pas pu être chargé. Vérifiez que le contenu PEM est correct et que la clé correspond au certificat.",
       "unknown": "Erreur inattendue. Consultez les journaux de Home Assistant pour plus de détails.",
       "wrong_device": "Un appareil Samsung a répondu à cette adresse, mais ce n'est pas celui-ci — il a indiqué une identité différente. Vérifiez que l'adresse appartient bien à cet appareil. Pour ajouter l'autre, utilisez plutôt Ajouter un appareil.",
-      "token_not_received": "Aucun jeton d'appareil n'a été reçu. Vérifiez que le contrôle à distance est activé sur l'appareil, porte fermée, et qu'il peut joindre Home Assistant sur le port 8889 - ou collez un jeton obtenu par un autre moyen.",
+      "token_not_received": "Aucun jeton d'appareil n'a été reçu. Laissez le champ vide pour réessayer. Pendant que Home Assistant attend, activez Remote Control, Smart Control ou Smart Connect selon votre modèle, en suivant les instructions du manuel. Assurez-vous que l'appareil peut joindre Home Assistant sur le port 8889. S'il ne le peut pas, obtenez un jeton par un autre moyen et collez-le ici. [Guide de dépannage]({troubleshooting_url})",
       "invalid_token": "L'appareil a rejeté ce jeton d'appareil. Laissez le champ vide pour en demander un nouveau.",
       "callback_port_in_use": "Le port 8889 est déjà utilisé sur Home Assistant, généralement par une demande de jeton encore en attente. Réessayez dans une minute et demie.",
       "callback_cert_rejected": "L'appareil a rappelé sur le port 8889 mais a refusé le certificat auto-signé de Home Assistant. Collez le certificat CA AC14K_M et sa clé pour que LocalThings puisse en signer un qu'il accepte ; la demande de jeton sera alors relancée.",
-      "callback_ca_rejected": "L'appareil a rappelé sur le port 8889 mais a également refusé le certificat signé par AC14K_M. Collez un jeton obtenu par un autre moyen, et consultez le journal de Home Assistant pour l'erreur de négociation."
+      "callback_ca_rejected": "L'appareil a rappelé sur le port 8889 mais a également refusé le certificat signé par AC14K_M. Collez un jeton obtenu par un autre moyen, et consultez le journal de Home Assistant pour l'erreur de négociation.",
+      "ca_refused": "{host} a également refusé le certificat signé par cette CA. Ses métadonnées de sécurité indiquent qu'il n'accepte que des certificats : vérifiez que vous avez collé la CA AC14K_M et la clé correspondante. Le journal de Home Assistant indique l'alerte exacte."
     },
     "abort": {
       "already_configured": "L'appareil est déjà configuré",
@@ -2979,7 +3230,7 @@
       "reauth_unsupported": "Cet appareil n'a aucun identifiant à renouveler ici. S'il ne répond plus, supprimez-le puis ajoutez-le à nouveau."
     },
     "progress": {
-      "legacy_token": "En attente de l'envoi d'un jeton d'appareil par {host} à Home Assistant sur le port 8889. Cela prend jusqu'à une minute et demie."
+      "legacy_token": "En attente de l'envoi d'un jeton d'appareil par {host} à Home Assistant sur le port 8889. Pendant que Home Assistant attend, activez Remote Control, Smart Control ou Smart Connect selon votre modèle, en suivant les instructions du manuel. Cela prend jusqu'à une minute et demie."
     }
   },
   "options": {
@@ -2992,7 +3243,9 @@
           "cloud_courses": "Programmes téléchargés",
           "forget_learned_modes": "Oublier les modes mémorisés",
           "debug_write": "Débogage : écrire dans une ressource",
-          "camera_casting": "Diffusion des caméras"
+          "camera_casting": "Diffusion des caméras",
+          "push_input_changes": "Changements d'entrée instantanés",
+          "wake_mac": "Adresse Wake-on-LAN"
         }
       },
       "settings": {
@@ -3078,13 +3331,28 @@
         "data": {
           "camera_casting": "Diffuser les caméras via LocalThings (ffmpeg)"
         }
+      },
+      "push_input_changes": {
+        "title": "Changements d'entrée instantanés",
+        "description": "Lorsque cette option est activée, Home Assistant affiche un changement d'entrée de ce téléviseur en une seconde environ, au lieu d'attendre la prochaine interrogation.\n\nLe téléviseur n'envoie ces changements qu'à un seul destinataire. Tant que cette option est activée, ce destinataire est Home Assistant : l'application SmartThings ne reçoit plus les changements d'entrée et de lecture de ce téléviseur. Après avoir désactivé l'option, éteignez puis rallumez le téléviseur pour que l'application SmartThings les reçoive à nouveau.",
+        "data": {
+          "push_input_changes": "Envoyer les changements d'entrée à Home Assistant"
+        }
+      },
+      "wake_mac": {
+        "title": "Adresse Wake-on-LAN",
+        "description": "LocalThings allume cet appareil en envoyant un paquet Wake-on-LAN à toutes les adresses MAC qu'il lui connaît. Si cela ne le réveille pas, saisissez l'adresse MAC qui fonctionne : le paquet sera envoyé uniquement à celle-ci. Laissez le champ vide pour un choix automatique.",
+        "data": {
+          "wake_mac": "Adresse MAC"
+        }
       }
     },
     "error": {
       "empty_payload": "Saisissez au moins un champ à écrire.",
       "write_failed": "L'écriture a échoué. Consultez les journaux de Home Assistant pour plus de détails.",
       "cloud_course_name_duplicate": "Deux programmes portent le même nom. Les noms doivent être uniques.",
-      "cloud_course_unknown_course": "Ce programme ne fait pas partie de ceux que propose cet appareil. Choisissez-en un dans la liste."
+      "cloud_course_unknown_course": "Ce programme ne fait pas partie de ceux que propose cet appareil. Choisissez-en un dans la liste.",
+      "invalid_mac": "Saisissez une adresse MAC telle que 12:34:56:78:9a:bc."
     },
     "abort": {
       "not_loaded": "Cet appareil n'est pas encore connecté. Réessayez une fois qu'il est chargé."
@@ -3096,7 +3364,7 @@
   "issues": {
     "device_gap": {
       "title": "Couverture incomplète des fonctionnalités pour {device_name}",
-      "description": "Cet appareil ne bénéficie pas d'une couverture complète de ses fonctionnalités. Soit son type d'appareil n'a pas été reconnu, soit certaines des ressources qu'il expose ne sont pas encore modélisées. Il continuera de fonctionner avec ce qui est déjà pris en charge. Vous pouvez aider à étendre la prise en charge en allant dans Paramètres > Appareils et services > {device_name} > le menu (en haut à droite) > Télécharger les diagnostics, puis en joignant le fichier via le modèle de ticket indiqué en lien."
+      "description": "Cet appareil ne bénéficie pas d'une couverture complète de ses fonctionnalités. Soit son type d'appareil n'a pas été reconnu, soit certaines des ressources qu'il expose ne sont pas encore modélisées. Il continuera de fonctionner avec ce qui est déjà pris en charge. Commencez par mettre à jour LocalThings vers la dernière version et redémarrer Home Assistant, car cet appareil est peut-être déjà pris en charge. Vous pouvez aider à étendre la prise en charge en allant dans Paramètres > Appareils et services > {device_name} > le menu (en haut à droite) > Télécharger les diagnostics, puis en joignant le fichier via le modèle de ticket indiqué en lien."
     },
     "cloud_courses_undiscovered": {
       "title": "Programmes téléchargés non configurés pour {device_name}",
@@ -3108,6 +3376,21 @@
     }
   },
   "exceptions": {
+    "range_unit_unavailable": {
+      "message": "Activez la commande à distance et attendez que le four et la table de cuisson soient au repos avant de changer l’unité."
+    },
+    "cleaning_requires_off": {
+      "message": "Éteignez le climatiseur avant de démarrer un cycle de nettoyage."
+    },
+    "cleaning_power_updating": {
+      "message": "Attendez que l'état de marche du climatiseur soit actualisé, puis réessayez."
+    },
+    "cleaning_power_unknown": {
+      "message": "Impossible de confirmer l'état de marche du climatiseur. Vérifiez sa connexion, puis réessayez."
+    },
+    "freeze_wash_not_idle": {
+      "message": "Attendez la fin de Freeze Wash avant de le redémarrer."
+    },
     "remote_control_disabled": {
       "message": "Le contrôle à distance est désactivé sur cet appareil. Consultez le manuel de votre appareil pour savoir comment activer le contrôle à distance afin que Home Assistant puisse le piloter."
     },
@@ -3125,6 +3408,9 @@
     },
     "resource_href_required": {
       "message": "Un href de ressource est requis."
+    },
+    "write_href_query": {
+      "message": "Une écriture ne peut pas contenir de requête : {href} en contient une. Écrivez sur le chemin sans elle."
     },
     "bubble_soak_unavailable_for_cycle": {
       "message": "Le trempage bulles n'est pas disponible avec le programme sélectionné."
