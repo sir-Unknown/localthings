@@ -32,6 +32,7 @@ from .const import (
     PLAINTEXT_READ_TIMEOUT_S,
     PREFERRED_PROBE_PORTS,
     PROBE_PORT_RANGE,
+    SWEEP_BOOT_FALLBACK_S,
     SWEEP_DATAGRAMS_PER_SECOND,
     SWEEP_FIRST_PORT,
     SWEEP_GATE_ATTEMPTS,
@@ -40,6 +41,8 @@ from .const import (
     SWEEP_MAX_FAILURES,
     SWEEP_REPLY_GRACE_S,
     SWEEP_RETRY_INTERVAL_S,
+    SWEEP_STACK_GRACE_S,
+    SWEEP_STACK_PORT,
     SWEEP_TIMEOUT_S,
 )
 from .registry.identity import device_types_of
@@ -550,20 +553,22 @@ def _discover_advertised_ports(
         if stale_port is None:
             # A user setting the device up always gets a sweep.
             _SWEEP_FAILURES.pop(host, None)
-        if not _sweep_allowed(host, now) or not _sweep_warranted(host, stale_port):
+        if not _sweep_allowed(host, now) or not _sweep_warranted(host, stale_port, now):
             break
         found = _sweep_plaintext_port(host)
         if found is None:
             _record_sweep_failure(host, time.monotonic())
             break
         _SWEEP_FAILURES.pop(host, None)
+        _HOST_UP_SINCE.pop(host, None)
+        _STACK_UP_SINCE.pop(host, None)
         _SWEPT_PLAINTEXT_PORTS[host] = found
         candidates = [found]
     _LOGGER.debug("Plaintext CoAP on %s: answered on %s, advertised %s", host, answered, ports)
     return tuple(ports), answered
 
 
-def _sweep_warranted(host: str, stale_port: int | None) -> bool:
+def _sweep_warranted(host: str, stale_port: int | None, now: float) -> bool:
     """Whether the device is up and its endpoint is gone, so a sweep can pay off.
 
     A switched-off or unplugged device and one in standby look the same to
@@ -574,17 +579,44 @@ def _sweep_warranted(host: str, stale_port: int | None) -> bool:
     - Reconnect (`stale_port` is the stored secure port): sweep only if that
       port is refused. A refusal proves the host is up and the socket is
       gone, which is what a power cycle does. A socket still bound (standby)
-      stays silent, and so does a host that is off.
+      stays silent, and so does a host that is off. A host that just came up
+      may not run its OCF stack yet, so `_stack_ready` decides when.
     - Setup (`stale_port` is None): sweep only if the host answers TCP at
       all, with a RST or a SYN-ACK. A mistyped or switched-off address
       answers nothing and costs no sweep.
     """
-    if stale_port is not None:
-        warranted = _udp_port_refused(host, stale_port)
-    else:
+    if stale_port is None:
         warranted = _host_answers_tcp(host)
+    elif not _udp_port_refused(host, stale_port):
+        _HOST_UP_SINCE.pop(host, None)
+        _STACK_UP_SINCE.pop(host, None)
+        warranted = False
+    else:
+        warranted = _stack_ready(host, now)
     _LOGGER.debug("CoAP sweep of %s warranted: %s (stale port %s)", host, warranted, stale_port)
     return warranted
+
+
+def _stack_ready(host: str, now: float) -> bool:
+    """Whether a host seen up again has had time to start its OCF stack.
+
+    Ready SWEEP_STACK_GRACE_S after SWEEP_STACK_PORT is first seen bound, or
+    SWEEP_BOOT_FALLBACK_S after the host was first seen up if it never is.
+    """
+    host_up = _HOST_UP_SINCE.setdefault(host, now)
+    if _udp_port_refused(host, SWEEP_STACK_PORT):
+        _STACK_UP_SINCE.pop(host, None)
+        waited, needed = now - host_up, SWEEP_BOOT_FALLBACK_S
+        reason = f"port {SWEEP_STACK_PORT} not bound yet"
+    else:
+        waited, needed = now - _STACK_UP_SINCE.setdefault(host, now), SWEEP_STACK_GRACE_S
+        reason = f"port {SWEEP_STACK_PORT} bound"
+    if waited < needed:
+        _LOGGER.debug(
+            "CoAP sweep of %s deferred: %s, %.0f of %.0f s waited", host, reason, waited, needed
+        )
+        return False
+    return True
 
 
 def _udp_port_refused(host: str, port: int) -> bool:
@@ -622,6 +654,12 @@ def _host_answers_tcp(host: str) -> bool:
 _SWEPT_PLAINTEXT_PORTS: dict[str, int] = {}
 # Consecutive failed sweeps per host, and when the last one ended.
 _SWEEP_FAILURES: dict[str, tuple[int, float]] = {}
+
+
+# When a host was first seen up again with its stored port gone, and when its
+# OCF stack port was first seen bound after that (see `_stack_ready`).
+_HOST_UP_SINCE: dict[str, float] = {}
+_STACK_UP_SINCE: dict[str, float] = {}
 
 
 def _sweep_allowed(host: str, now: float) -> bool:
