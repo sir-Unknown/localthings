@@ -1005,6 +1005,7 @@ def _silent_conventional_ports(monkeypatch, sweeps: list) -> None:
     monkeypatch.setattr(probing, "_SWEPT_PLAINTEXT_PORTS", {})
     monkeypatch.setattr(probing, "_SWEEP_FAILURES", {})
     monkeypatch.setattr(probing, "_HOST_UP_SINCE", {})
+    monkeypatch.setattr(probing, "_SWEPT_FOR_STALE_PORT", {})
 
     def _sweep(host):
         sweeps.append(host)
@@ -1064,12 +1065,12 @@ def test_failed_sweeps_back_off_doubling_and_then_stop(monkeypatch, caplog) -> N
 
     now = 0.0
     for wait in (300.0, 600.0, 1200.0, 2400.0):
-        probing._record_sweep_failure(host, now)
+        probing._record_sweep_failure(host, now, "found no plaintext port")
         assert not probing._sweep_allowed(host, now + wait - 1)
         now += wait
         assert probing._sweep_allowed(host, now)
 
-    probing._record_sweep_failure(host, now)
+    probing._record_sweep_failure(host, now, "found no plaintext port")
     assert not probing._sweep_allowed(host, now + 1e9)
 
     warnings = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
@@ -1091,6 +1092,44 @@ def test_setup_sweeps_again_after_reconnects_gave_up(monkeypatch) -> None:
     assert sweeps == []
     probing._discover_advertised_ports("10.0.0.1")
     assert sweeps == ["10.0.0.1"]
+
+
+def test_a_find_the_device_never_connects_on_backs_off(monkeypatch, caplog) -> None:
+    """A sweep answers, but the secure side never serves (measured on a
+    HW-Q990B cut off from the internet): the stored port stays the same, so
+    each further sweep for it counts as a failure instead of repeating on
+    every reconnect."""
+    from custom_components.localthings import probing
+
+    sweeps: list = []
+    _silent_conventional_ports(monkeypatch, sweeps)
+    # Stored ports refused, OCF stack (5683) bound: the device is up.
+    monkeypatch.setattr(probing, "_udp_port_refused", lambda host, port: port != 5683)
+
+    def _sweep(host):
+        sweeps.append(host)
+        return 45534
+
+    monkeypatch.setattr(probing, "_sweep_plaintext_port", _sweep)
+    clock = [1000.0]
+    monkeypatch.setattr(probing.time, "monotonic", lambda: clock[0])
+
+    probing._discover_advertised_ports("10.0.0.1", stale_port=55954)
+    probing._SWEPT_PLAINTEXT_PORTS.clear()  # the remembered port went silent too
+    probing._discover_advertised_ports("10.0.0.1", stale_port=55954)
+    assert sweeps == ["10.0.0.1", "10.0.0.1"]
+    assert "found 45534 again, but the device did not connect (1/5)" in caplog.text
+
+    clock[0] += 299.0
+    probing._discover_advertised_ports("10.0.0.1", stale_port=55954)
+    assert len(sweeps) == 2  # backed off
+
+    # A connection on the find replaced the stored port: a later power cycle
+    # is a fresh start.
+    clock[0] += 10_000.0
+    probing._discover_advertised_ports("10.0.0.1", stale_port=52888)
+    assert len(sweeps) == 3
+    assert probing._SWEEP_FAILURES == {}
 
 
 def _device_after_power_cycle(monkeypatch, stack_bound: list) -> None:
