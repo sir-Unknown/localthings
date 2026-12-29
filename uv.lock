@@ -2689,14 +2689,14 @@ dev = [
     { name = "pyopenssl", marker = "python_full_version >= '3.14.2'", specifier = ">=23.0" },
     { name = "pytest-homeassistant", extras = ["bluetooth"], marker = "python_full_version >= '3.14.2'", specifier = ">=2026.12.3" },
     { name = "ruff", marker = "python_full_version >= '3.14.2'", specifier = "==0.17.8" },
-    { name = "smartthings-local", marker = "python_full_version >= '3.14.2'", specifier = ">=0.1.27" },
+    { name = "smartthings-local", marker = "python_full_version >= '3.14.2'", specifier = ">=0.1.30" },
     { name = "ty", marker = "python_full_version >= '3.14.2'", specifier = "==1.5.0" },
 ]
 min-core = [
     { name = "cbor2", marker = "python_full_version >= '3.13.2' and python_full_version < '3.14'", specifier = ">=5.4.6" },
     { name = "pycares", marker = "python_full_version >= '3.13.2' and python_full_version < '3.14'", specifier = "<5" },
     { name = "pytest-homeassistant-custom-component", marker = "python_full_version >= '3.13.2' and python_full_version < '3.14'", specifier = "==0.13.298" },
-    { name = "smartthings-local", marker = "python_full_version >= '3.13.2' and python_full_version < '3.14'", specifier = ">=0.1.27" },
+    { name = "smartthings-local", marker = "python_full_version >= '3.13.2' and python_full_version < '3.14'", specifier = ">=0.1.30" },
 ]
 
 [[package]]
@@ -4933,7 +4933,7 @@ wheels = [
 
 [[package]]
 name = "smartthings-local"
-version = "0.1.27"
+version = "0.1.30"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cbor2", marker = "(python_full_version >= '3.13.2' and python_full_version < '3.14' and extra == 'group-11-localthings-min-core') or (python_full_version >= '3.14.2' and extra == 'group-11-localthings-dev') or (python_full_version < '3.13.2' and extra == 'group-11-localthings-dev' and extra == 'group-11-localthings-min-core') or (python_full_version >= '3.14' and extra == 'group-11-localthings-dev' and extra == 'group-11-localthings-min-core')" },
@@ -4942,9 +4942,9 @@ dependencies = [
     { name = "pyopenssl", version = "25.3.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.13.2' and python_full_version < '3.14' and extra == 'group-11-localthings-min-core') or (python_full_version < '3.13.2' and extra == 'group-11-localthings-dev' and extra == 'group-11-localthings-min-core') or (python_full_version >= '3.14' and extra == 'group-11-localthings-dev' and extra == 'group-11-localthings-min-core')" },
     { name = "pyopenssl", version = "26.4.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.14.2' and extra == 'group-11-localthings-dev') or (extra == 'group-11-localthings-dev' and extra == 'group-11-localthings-min-core')" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/6e/53/5b9aeac39697d1980a41051da8eefd01ed829761670e6f09999c860dbb98/smartthings_local-0.1.27.tar.gz", hash = "sha256:5fd2f5f2798e522822b63bc03938eaa6eb84139417ea508f9d47bacc8b6be6f7", size = 153232, upload-time = "2026-12-10T20:19:41.261Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/5c/91/7d5d0c2bc91e3c7cbb566e1bc677db8e68e1d93bb65156525b5cc6e612f2/smartthings_local-0.1.30.tar.gz", hash = "sha256:28074cb7f893b291789806c7b287ba387af2a65c0a506c9355750375a5a75413", size = 155477, upload-time = "2026-12-26T19:12:02.516Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/88/0a/9f2ec8e8e8e5e5ab856b3f1418d3dd7a47ddfa91f97b59db4da51bd8c433/smartthings_local-0.1.27-py3-none-any.whl", hash = "sha256:a144ad7ac92c4f48b454793cab6eff83332d95a1ae0c55a73d74e018dfff802e", size = 155322, upload-time = "2026-12-10T20:19:39.807Z" },
+    { url = "https://files.pythonhosted.org/packages/12/fe/db64c1206972ea0b12dfd66c633800d2aaba457074c985d58caa3a58ea27/smartthings_local-0.1.30-py3-none-any.whl", hash = "sha256:17f4af77fe29b9aa2854cf1056af093d7d4fec3d03b4591e0ad0724656e67672", size = 157579, upload-time = "2026-12-26T19:12:01.093Z" },
 ]
 
 [[package]]

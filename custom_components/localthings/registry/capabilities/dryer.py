@@ -166,6 +166,7 @@ DRYER_SETTINGS = Capability(
 # the one code both reporters confirmed, 'a5', means Bedding on both. Folded
 # into the same catalog entry below rather than a new one. A DV10R8540GV/SA,
 # also A51, added 12 more read off its panel (issue #1067).
+# DV22N6850HX, also A51, adds eight more cycle codes (issue #464).
 #
 # Drum Clean+ maintenance tracking (issue #258) reuses washer.py's
 # DrumCleanProposal_/WashingTimes_/DrumCleanLog_ tokens on this same
@@ -287,7 +288,7 @@ DRYER_DIAGNOSIS = Capability(
             field="x.com.samsung.da.diagnosisStart",
             entity_category="diagnostic",
             device_class="enum",
-            options=("ready",),
+            options=("ready", "pause"),
             value_fn=diagnosis_status,
         ),
         # The washer's button through dishwasher.DIAGNOSIS, on the board where

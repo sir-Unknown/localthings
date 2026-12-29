@@ -136,6 +136,9 @@
       "softener_low": {
         "name": "Wasverzachter bijna op"
       },
+      "rinse_aid_empty": {
+        "name": "Glansspoelmiddel leeg"
+      },
       "add_wash_available": {
         "name": "AddWash toegestaan"
       },
@@ -688,6 +691,22 @@
           "0f": "Nacht"
         }
       },
+      "dishwasher_cycle_dw80b7070ap": {
+        "name": "Programma",
+        "state": {
+          "82": "Auto",
+          "83": "Normaal",
+          "84": "Intensief",
+          "85": "Delicaat",
+          "86": "Express 60",
+          "90": "Voorspoelen",
+          "88": "Zelfreiniging",
+          "8e": "Kunststof",
+          "8d": "Potten en pannen",
+          "8f": "Babyverzorging",
+          "02": "Nacht"
+        }
+      },
       "dispense_type": {
         "name": "Type dispenser"
       },
@@ -747,7 +766,15 @@
           "0b": "Opfrissen met lucht",
           "0d": "Beddengoedverzorging met lucht",
           "0c": "Hygiëne met lucht",
-          "87": "Drogen op rek"
+          "87": "Drogen op rek",
+          "0e": "Intensief",
+          "15": "Strijkvrij",
+          "65": "Wol",
+          "74": "Sportkleding",
+          "7d": "Opfrissen",
+          "7e": "Luchtdrogen",
+          "82": "Kleine lading",
+          "83": "40' Express"
         }
       },
       "dryer_cycle_table_03": {
@@ -1279,7 +1306,15 @@
           "e5": "Handdoeken",
           "c3": "Outdoor",
           "c1": "Power Bubble",
-          "3c": "Energiebesparing"
+          "3c": "Energiebesparing",
+          "0e": "Intensief",
+          "15": "Strijkvrij",
+          "16": "Sport",
+          "21": "Handdoeken",
+          "f2": "Diepe stoom",
+          "f3": "Anti-allergie",
+          "f4": "15' Express",
+          "f5": "Self Clean+"
         }
       },
       "washer_cycle_table_02": {
@@ -1296,7 +1331,7 @@
           "09": "Trommel reinigen",
           "0a": "Handdoeken",
           "0b": "Kookwas",
-          "0c": "Babyverzorging",
+          "0c": "Babykleding",
           "0d": "Alleen centrifugeren",
           "0e": "Bewolkte dag",
           "0f": "Zuivere was",
@@ -1314,22 +1349,22 @@
           "1b": "Katoen",
           "1c": "Eco 40-60",
           "1d": "Super Speed",
-          "1e": "15' Snelle was",
-          "1f": "Intensief koud",
+          "1e": "15' kort programma",
+          "1f": "Intens koud",
           "20": "Hygiënisch stomen",
-          "21": "Bonte was",
+          "21": "Gekleurde was",
           "22": "Wol",
           "23": "Outdoor",
           "24": "Beddengoed",
           "25": "Synthetisch",
           "26": "Fijne was",
           "27": "Spoelen+centrifugeren",
-          "28": "Afpompen/centrifugeren",
-          "29": "Drum Clean+",
-          "2a": "Spijkerbroek",
+          "28": "Afvoeren/centrifugeren",
+          "29": "Trommelreiniging+",
+          "2a": "Spijkerbroeken",
           "2b": "AI Wash",
           "2d": "Stille was",
-          "2e": "Babyverzorging",
+          "2e": "Babykleding",
           "2f": "Sportkleding",
           "30": "Bewolkte dag",
           "32": "Overhemden",
@@ -1353,7 +1388,7 @@
           "5e": "Spoelen+centrifugeren",
           "60": "Self Clean+",
           "64": "Witte was met stoom",
-          "65": "Bonte was",
+          "65": "Gekleurde was",
           "66": "Spijkergoed",
           "69": "AI wassen",
           "6a": "Wol",
@@ -1368,7 +1403,7 @@
           "73": "Hygiëne",
           "74": "Trommel reinigen",
           "75": "Outdoor",
-          "76": "Babyverzorging",
+          "76": "Babykleding",
           "77": "Katoen",
           "78": "Spoelen + centrifugeren",
           "79": "Alleen centrifugeren",
@@ -1382,9 +1417,9 @@
           "88": "Huisdierverzorging",
           "8b": "Snelle was",
           "8c": "AI OptiWash",
-          "8f": "Intensief koud",
+          "8f": "Intens koud",
           "96": "Minder microvezels",
-          "a0": "15' Snelle was",
+          "a0": "15' kort programma",
           "b0": "Gemengde was",
           "58": "Wol",
           "5c": "Outdoor",
@@ -1400,7 +1435,7 @@
           "59": "Strijkvrij",
           "a8": "Tijdprogramma",
           "aa": "Luchtdrogen",
-          "92": "Spijkerbroek",
+          "92": "Spijkerbroeken",
           "91": "Energiebesparing",
           "4f": "Trommel reinigen Eco",
           "4d": "Trommel intensief reinigen"
@@ -1840,6 +1875,9 @@
       "burner_power_level": {
         "name": "Vermogensniveau brander {number}"
       },
+      "burner_timer_remaining": {
+        "name": "Resterende timertijd brander {number}"
+      },
       "clean_level": {
         "name": "Reinigingsniveau"
       },
@@ -1968,13 +2006,15 @@
       "diagnosis": {
         "name": "Diagnose",
         "state": {
-          "ready": "Gereed"
+          "ready": "Gereed",
+          "pause": "Gepauzeerd"
         }
       },
       "diagnosis_status": {
         "name": "Diagnosestatus",
         "state": {
-          "ready": "Gereed"
+          "ready": "Gereed",
+          "pause": "Gepauzeerd"
         }
       },
       "drum_clean_cycles_remaining": {
@@ -2050,6 +2090,12 @@
       },
       "fridge_temperature": {
         "name": "Koelkasttemperatuur"
+      },
+      "freezer_target_temperature": {
+        "name": "Doeltemperatuur vriezer"
+      },
+      "fridge_target_temperature": {
+        "name": "Doeltemperatuur koelkast"
       },
       "kimchi_ripening_status": {
         "name": "{instance_name} rijpingsstatus"
@@ -2170,6 +2216,7 @@
           "delaywash": "Uitgestelde start",
           "weightsensing": "Beladingsdetectie",
           "laundrysensing": "Wasgoeddetectie",
+          "dirtysensing": "Vuildetectie",
           "wash": "Wassen",
           "rinse": "Spoelen",
           "spin": "Centrifugeren",
@@ -2177,6 +2224,7 @@
           "steaming": "Stomen",
           "airwashing": "Luchtreiniging",
           "aidrying": "AI-drogen",
+          "cleaningfilter": "Filterreiniging",
           "drying": "Drogen",
           "dryingwithdooropen": "Ventileren",
           "cooling": "Koelen",
@@ -2254,6 +2302,9 @@
           "wash": "Reinigen",
           "replace": "Vervangen"
         }
+      },
+      "water_filter_state": {
+        "name": "Status waterfilter"
       },
       "ice_making_status": {
         "name": "{instance_name} ijsmaakstatus",
@@ -2920,6 +2971,18 @@
       "sound_grouping": {
         "name": "Geluidsgroepering"
       },
+      "private_rear_sound": {
+        "name": "Privégeluid achter"
+      },
+      "virtual_sound": {
+        "name": "Virtueel geluid"
+      },
+      "moderate_bass": {
+        "name": "Gematigde bas"
+      },
+      "sound_elevation": {
+        "name": "Geluidsverhoging"
+      },
       "auto_update": {
         "name": "Automatisch updaten"
       },
@@ -3230,6 +3293,7 @@
       "reauth_unsupported": "Dit apparaat heeft hier geen inloggegevens om te vernieuwen. Reageert het niet meer, verwijder het dan en voeg het opnieuw toe."
     },
     "progress": {
+      "probing": "Verbinding maken met {host}. Dit kan een paar minuten duren als het apparaat traag antwoordt.",
       "legacy_token": "Wachten tot {host} een apparaattoken naar Home Assistant stuurt op poort 8889. Schakel terwijl Home Assistant wacht de functie Remote Control, Smart Control of Smart Connect in volgens de handleiding van je model. Dit duurt tot anderhalve minuut."
     }
   },
@@ -3245,7 +3309,9 @@
           "debug_write": "Foutopsporing: naar een resource schrijven",
           "camera_casting": "Camera casten",
           "push_input_changes": "Directe ingangswijzigingen",
-          "wake_mac": "Wake-on-LAN-adres"
+          "wake_mac": "Wake-on-LAN-adres",
+          "freezer_door": "Vriezerdeur",
+          "power_correction": "Vermogenscorrectie"
         }
       },
       "settings": {
@@ -3345,6 +3411,21 @@
         "data": {
           "wake_mac": "MAC-adres"
         }
+      },
+      "freezer_door": {
+        "title": "Vriezerdeur",
+        "description": "Zet dit alleen aan als de vriezerdeur als open wordt weergegeven wanneer alleen de koelkastdeur openstaat, en als dicht wanneer beide deuren openstaan. LocalThings leidt de echte stand van de vriezerdeur dan af uit beide waarden. Die wordt daardoor ongeveer 2 seconden later bijgewerkt.",
+        "data": {
+          "freezer_door_xor": "Vriezerdeur afleiden uit de waarden van beide deuren"
+        }
+      },
+      "power_correction": {
+        "title": "Vermogenscorrectie",
+        "description": "Sommige koelkasten melden ongeveer 15 keer zoveel vermogen als ze verbruiken. LocalThings vergelijkt het vermogen met de energiemeter, wat minstens een dag duurt, en vraagt het je voordat er iets wordt gecorrigeerd.\n\nGebruikte factor: {factor}\n\nAls je de correctie aan- of uitzet, maakt de geschiedenis van het vermogen een sprong. Bij opnieuw meten wordt de factor vergeten en zie je het ongecorrigeerde vermogen tot je een nieuwe accepteert.",
+        "data": {
+          "power_correction": "Vermogen corrigeren als het te hoog wordt weergegeven",
+          "restart_power_calibration": "Factor vergeten en opnieuw meten"
+        }
       }
     },
     "error": {
@@ -3373,6 +3454,51 @@
     "removed_entities": {
       "title": "Entiteiten verwijderd van {device_name}",
       "description": "LocalThings heeft entiteiten van {device_name} verwijderd die het niet meer levert, meestal omdat ze in deze versie een ander soort entiteit zijn geworden. Deze automatiseringen en scripts verwijzen er nog naar:\n\n{entities}\n\nWerk ze bij zodat ze de vervangende entiteiten op de apparaatpagina gebruiken en sluit daarna deze melding."
+    },
+    "freezer_door_encoded": {
+      "title": "Vriezerdeur van {device_name} wordt mogelijk verkeerd weergegeven",
+      "fix_flow": {
+        "step": {
+          "freezer_open": {
+            "title": "Vriezerdeur van {device_name} controleren",
+            "description": "Telkens als de koelkastdeur opengaat of sluit, verandert in Home Assistant ook de vriezerdeur. Sommige koelkasten melden hun deuren zo, en LocalThings kan daaruit de echte stand van de vriezerdeur afleiden.\n\nEen korte test laat zien of dat ook voor jouw koelkast geldt. Open alleen de vriezerdeur, laat hem open en ga dan verder. De controle duurt een paar seconden."
+          },
+          "both_open": {
+            "title": "Vriezerdeur van {device_name} controleren",
+            "description": "Laat de vriezerdeur open, open ook de koelkastdeur en ga dan verder."
+          }
+        },
+        "error": {
+          "fridge_open": "De koelkastdeur wordt als open gemeld. Sluit hem, laat de vriezerdeur open en probeer het opnieuw.",
+          "freezer_closed": "De vriezerdeur wordt nog niet als open gemeld. Open hem en probeer het opnieuw.",
+          "fridge_closed": "De koelkastdeur wordt nog niet als open gemeld. Houd beide deuren open en probeer het opnieuw.",
+          "unsettled": "De deuren zijn tijdens de test veranderd. Laat ze zoals ze zijn en probeer het opnieuw.",
+          "cannot_read": "LocalThings kon de deuren niet uitlezen. Controleer of de koelkast verbonden is en probeer het opnieuw."
+        },
+        "abort": {
+          "not_encoded": "De vriezerdeur wordt als open gemeld terwijl beide deuren openstaan, dus deze koelkast meldt zijn deuren niet op die manier. Er is niets gewijzigd en LocalThings vraagt het niet opnieuw.\n\nJe kunt dit voor {device_name} nog altijd wijzigen onder Configureren > Vriezerdeur.",
+          "not_loaded": "Dit apparaat is nog niet verbonden. Probeer het opnieuw zodra het is geladen."
+        }
+      }
+    },
+    "power_too_high": {
+      "title": "Vermogen van {device_name} wordt te hoog weergegeven",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Vermogen van {device_name} corrigeren?",
+            "description": "Deze koelkast meldt ongeveer {factor} keer zoveel vermogen als uit de eigen energiemeter blijkt. Gemiddeld meldde hij {reported} W, terwijl de meter uitkomt op ongeveer {counted} W.\n\nLocalThings kan het vermogen door deze factor delen. In de geschiedenis van het vermogen verschijnt dan een plotselinge daling, omdat al vastgelegde waarden niet veranderen. Het energietotaal blijft gelijk.\n\nLocalThings verbetert de factor nog een paar dagen en laat hem daarna met rust. Je kunt de correctie uitzetten onder Configureren > Vermogenscorrectie.",
+            "menu_options": {
+              "apply": "Vermogen corrigeren",
+              "decline": "Zo laten en niet meer vragen"
+            }
+          }
+        },
+        "abort": {
+          "not_needed": "Uit de laatste waarden blijkt niet meer dat het vermogen te hoog is, dus er is niets gewijzigd.",
+          "not_loaded": "Dit apparaat is nog niet verbonden. Probeer het opnieuw zodra het is geladen."
+        }
+      }
     }
   },
   "exceptions": {
@@ -3611,6 +3737,7 @@
         "door_cooler": "Koelkastdeur",
         "door_fridge": "Koelkastdeur",
         "door_cvroom": "Flexzonedeur",
+        "door_midroom": "Deur middelste vak",
         "door_winecellar": "Wijnkoelerdeur",
         "door_onedoorfreezer": "Hoofddeur",
         "door_onedoorkimchi": "Hoofddeur",

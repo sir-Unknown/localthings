@@ -31,8 +31,8 @@ LocalThings imports a credential that already exists. It doesn't run an
 ownership transfer (OTM), derive keys or write the appliance's `/oic/sec/*`
 security resources ([scope](https://github.com/mbillow/localthings/issues/435#issuecomment-5556562678)).
 Where a credential comes from is outside the integration. This page collects
-what owners have reported so far. [#435](https://github.com/mbillow/localthings/issues/435)
-is the place to report a new route or a result.
+what owners have reported so far. To add a new route or a result, open a pull
+request that updates it.
 
 ## Importing a credential
 
@@ -62,7 +62,7 @@ retry ahead of the same credentials (#822).
 
 The secure port can change when the appliance restarts. When a handshake on
 the stored port fails, LocalThings asks the appliance which port it now
-advertises and reconnects there, waiting longer between lookups while it stays
+advertises and reconnects there, looking again every minute while it stays
 unreachable.
 
 ## Where the credential lives
@@ -74,11 +74,22 @@ none creates one.
   appliance added from another phone, or a cloud-only one, has no OwnerPSK on
   this phone. That is why some routes remove the appliance and add it again
   from the phone being read, with the risks in the warning above.
-- **The identity is the owner UUID, not the appliance's.** Import the record's
-  `rowneruuid` (which matches the appliance's `devowneruuid`) as the identity.
-  The appliance's own UUID is `subjectuuid`, and it equals the OCF `di` and,
-  for these devices, the SmartThings cloud `deviceId`. Use it to pick the right
-  record, never as the identity.
+- **A new iPhone can inherit it.** One `WD53DBA900HZA1` washer-dryer was set up
+  on an older iPhone, and the new one, restored from iCloud, still had a working
+  key. [Another owner](https://github.com/mbillow/localthings/issues/435#issuecomment-7830260077)
+  of the same model found no key on their newer iPhone. So check the new
+  phone's backup before adding an appliance again.
+- **The identity is the owner UUID, not the appliance's.** Setup fills it in
+  from the appliance's `devowneruuid`. The store's `rowneruuid` is usually the
+  same UUID, but a key can work when it isn't. For a `WD53DBA900HZA1`
+  washer-dryer and an
+  [`RF65DG9H0EB1EF` refrigerator](https://github.com/mbillow/localthings/issues/1185#issuecomment-7891337842)
+  the filled-in one worked, and one owner added a
+  [`MIM-H04N` kit](https://github.com/mbillow/localthings/issues/435#issuecomment-7814277068)
+  with `rowneruuid` instead. So a mismatch doesn't show that a key is out of
+  date. The appliance's own UUID is `subjectuuid`, and it equals the OCF `di`
+  and, for these devices, the SmartThings cloud `deviceId`. Use it to pick the
+  right record, never as the identity.
 - **The store differs by platform.** On Android (SmartThings 1.8.52.23) the PSK
   was in an encrypted, account-specific `<UUID>.datenc` IoTivity store; the
   plaintext SVR stores inspected held certificates only. On iOS it was in
@@ -94,7 +105,8 @@ appliance from SmartThings and adding it again.
 
 | Route | Phone | Root | Re-registration | Reported on | Tooling |
 | --- | --- | --- | --- | --- | --- |
-| [Local iPhone backup](#local-iphone-backup) | iPhone | No | No | `WD11BB944DGBGU` washer, ViewFinity S9 monitor, The Frame 2021 TV, `RS80F64KEFEO` refrigerator | Steps on this page |
+| [Local iPhone backup](#local-iphone-backup) | iPhone | No | No | `WD11BB944DGBGU` washer, ViewFinity S9 monitor, The Frame 2021 TV, `RS80F64KEFEO` refrigerator, `WD53DBA900HZA1` washer-dryer | Steps on this page |
+| [Local iPhone backup, re-onboarded](#local-iphone-backup-re-onboarded) | iPhone | No | Yes | `GQ65Q7F2AUXZG`, `QA77S95FAWXXY`, `QA65Q80TAWXXY` TVs, `HW-Q990F`, `HW-Q930F`, `HW-S801B` soundbars | Steps on this page |
 | [Patched Android app (Morphe)](#patched-android-app-morphe) | Android | No | Sometimes | `HW-Q950A`, `HW-Q990C`, `HW-Q850A` soundbars, `S95B` TV, Family Hubs, an EU LCD oven | [smortthings](https://github.com/neoKushan/smortthings), external |
 | [Rooted Android: native credential list](#rooted-android-native-credential-list) | Android | Yes | Not reported | `AF18DX936WFN` air conditioner | Described in [#435](https://github.com/mbillow/localthings/issues/435#issuecomment-6159673363) |
 | [Rooted Android: oven scripts](#rooted-android-oven-scripts) | Android 17 | Yes | See its procedure | A Samsung LCD oven | [Owner's scripts](https://github.com/KRZ303/locathings-oven-psk-retrieval), external |
@@ -128,16 +140,50 @@ afterwards.
    doesn't include this private app store.
 2. Decode the file as CBOR. The `cred` section may itself be CBOR-encoded
    bytes; inspect its `creds` array. Select exactly one PSK record whose
-   `subjectuuid` matches the appliance's OCF device UUID. Decode its
-   `privatedata.data` according to its `encoding` (raw bytes or base64).
+   `subjectuuid` matches the appliance's OCF device UUID, which
+   [my.smartthings.com/advanced](https://my.smartthings.com/advanced) shows as
+   its **Device ID**. Decode its `privatedata.data` according to its `encoding`
+   (raw bytes or base64).
 3. Convert the 16- or 32-byte key to 32 or 64 hex characters and import it as
-   **Owner**, with `cred.rowneruuid` as the identity. Then
-   [verify it](#verifying-a-credential).
+   **Owner**. Keep the identity that setup fills in. If it's empty, or the key
+   is refused, use `cred.rowneruuid`. Then [verify it](#verifying-a-credential).
 
 On the washer the key completed a handshake and an authenticated
 `GET /oic/sec/acl` returned `2.05 Content`, with no security write. That shows
 local access for one appliance, not that every control works or that every
 SmartThings version stores credentials this way.
+
+### Local iPhone backup, re-onboarded
+
+A device can show up as owned but still have no key to recover. The
+backup holds a second SmartThings file next to the one above,
+`Library/Security/PDM.db`. Its `T_DEVICE_LIST` and `otm` tables list
+every device the phone owns locally, each by its OCF `di`. One
+`GQ65Q7F2AUXZG` TV was in both, marked owned and dated to when it was
+first paired, yet `oic_svr_db_client.dat` held no `cred` for it at all;
+the only pre-shared key in the store belonged to a washer paired later.
+So it is worth checking `PDM.db` against the `cred` entries before
+hunting for a key: a device that is owned there but absent from the
+creds has no key to extract, unlike one that was simply never paired
+locally. Why this TV's key was gone, we could not tell.
+
+Re-pairing brought this TV's key back. Removing it in SmartThings and
+adding it again from the same iPhone wrote a new key under the same `di`
+as before. A fresh encrypted backup then carried that key, and it imported
+as **Owner** on the first try. It doesn't always work: one `WD90F53AVSUS`
+washer still had no key after being re-added (#1223). This is
+re-registration, so the risks above apply.
+
+Three more devices worked the same way from one iPhone (iOS 27.3, SmartThings
+1.7.53.39): a `HW-Q990F` soundbar, and `QA77S95FAWXXY` and `QA65Q80TAWXXY` TVs.
+Encrypted backups made before they were re-added held no key for any of them.
+The `QA65Q80TAWXXY` had been set up from a different iPhone on the same
+SmartThings account, yet it already reported the `devowneruuid` that its new
+key uses. So a matching owner doesn't show that this phone's backup has the key.
+
+`HW-Q930F` and `HW-S801B` soundbars that another phone had set up also gave their
+keys to an iPhone (iOS 27.3.1, same SmartThings version) after being removed and
+added again from it (#1331).
 
 ### Patched Android app (Morphe)
 

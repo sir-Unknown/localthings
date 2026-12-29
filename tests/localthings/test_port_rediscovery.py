@@ -96,12 +96,13 @@ class _Appliance:
         probe_scan: bool = False,
         include_current: bool = False,
         on_silent=None,
-    ) -> int | None:
+    ) -> tuple[int | None, bool]:
         self.lookups += 1
         self.include_current.append(include_current)
+        awake = self.live_port is not None
         if self.live_port is None or (self.live_port == current and not include_current):
-            return None
-        return self.live_port
+            return None, awake
+        return self.live_port, awake
 
 
 @pytest.fixture
@@ -144,10 +145,10 @@ async def test_a_moved_port_is_followed_and_recorded_once_a_poll_lands(
     assert coordinator._entry.data[CONF_PORT] == NEW_PORT
 
 
-async def test_an_unreachable_appliance_is_looked_up_with_backoff(
+async def test_an_unreachable_appliance_is_not_looked_up_on_every_poll(
     hass: HomeAssistant, appliance, monkeypatch
 ) -> None:
-    """Off or asleep: one lookup, then none until the backoff step passes."""
+    """Off or asleep: one lookup, then none until the interval passes."""
     appliance.live_port = None
     coordinator = _coordinator(hass)
     clock = [1000.0]
@@ -158,13 +159,7 @@ async def test_an_unreachable_appliance_is_looked_up_with_backoff(
             coordinator._connect_session()
     assert appliance.lookups == 1
 
-    clock[0] += coordinator._REDISCOVERY_BACKOFF_MIN_S
-    with pytest.raises(TimeoutError):
-        coordinator._connect_session()
-    assert appliance.lookups == 2
-
-    # The step doubled, so the same wait again isn't enough.
-    clock[0] += coordinator._REDISCOVERY_BACKOFF_MIN_S
+    clock[0] += coordinator._REDISCOVERY_INTERVAL_S
     with pytest.raises(TimeoutError):
         coordinator._connect_session()
     assert appliance.lookups == 2
@@ -179,9 +174,9 @@ def dead_advertisement(appliance, monkeypatch):
     scan: list[int] = []
     scans: list[tuple[int, ...]] = []
 
-    def _lookup(*args, **kwargs) -> int:
+    def _lookup(*args, **kwargs) -> tuple[int, bool]:
         appliance.lookups += 1
-        return DEAD_PORT
+        return DEAD_PORT, True
 
     def _scan(host: str, skip: tuple[int, ...]) -> list[int]:
         scans.append(skip)
@@ -208,7 +203,7 @@ async def test_a_dead_advertised_port_is_scanned_past(
     assert coordinator._entry.data[CONF_PORT] == NEW_PORT
 
 
-async def test_a_dead_advertised_port_does_not_grow_the_backoff(
+async def test_a_dead_advertised_port_is_looked_up_every_minute(
     hass: HomeAssistant, appliance, dead_advertisement, monkeypatch
 ) -> None:
     coordinator = _coordinator(hass)
@@ -220,7 +215,7 @@ async def test_a_dead_advertised_port_does_not_grow_the_backoff(
             with pytest.raises(TimeoutError):
                 coordinator._connect_session()
         assert appliance.lookups == expected
-        clock[0] += coordinator._REDISCOVERY_BACKOFF_MIN_S
+        clock[0] += coordinator._REDISCOVERY_INTERVAL_S
 
 
 async def test_a_flat_board_is_not_scanned_twice(
@@ -281,46 +276,31 @@ def test_the_answering_port_skips_dead_ports_and_5684(monkeypatch) -> None:
     assert probing.answering_secure_ports(HOST, (OLD_PORT, NEW_PORT)) == []
 
 
-async def test_the_backoff_is_capped(hass: HomeAssistant, appliance, monkeypatch) -> None:
-    appliance.live_port = None
-    coordinator = _coordinator(hass)
-    clock = [0.0]
-    monkeypatch.setattr(coordinator_module.time, "monotonic", lambda: clock[0])
-
-    for _ in range(12):
-        clock[0] += coordinator._REDISCOVERY_BACKOFF_MAX_S
-        with pytest.raises(TimeoutError):
-            coordinator._connect_session()
-    assert coordinator._rediscovery_backoff_s == coordinator._REDISCOVERY_BACKOFF_MAX_S
-
-
-async def test_a_flat_board_off_for_hours_is_looked_up_every_minute(
-    hass: HomeAssistant, appliance, monkeypatch
+@pytest.mark.parametrize("extra", [{}, {CONF_READ_MODE: READ_MODE_PER_HREF}])
+async def test_an_appliance_off_for_hours_is_still_looked_up_every_minute(
+    hass: HomeAssistant, appliance, monkeypatch, extra
 ) -> None:
-    """A flat board's port moves on every power-on, so after a night off the
-    next lookup must not sit 30 minutes out: it would stay unavailable that
-    long after being switched on."""
+    """#1315: a washer switched on after hours off was found up to half an
+    hour late, because the wait between lookups had grown to 30 minutes."""
     appliance.live_port = None
-    coordinator = _coordinator(hass, **{CONF_READ_MODE: READ_MODE_PER_HREF})
-    clock = [0.0]
+    coordinator = _coordinator(hass, **extra)
+    clock = [1000.0]
     monkeypatch.setattr(coordinator_module.time, "monotonic", lambda: clock[0])
 
     for _ in range(12):
-        clock[0] += coordinator._REDISCOVERY_BACKOFF_MAX_S
+        clock[0] += coordinator._REDISCOVERY_INTERVAL_S
         with pytest.raises(TimeoutError):
             coordinator._connect_session()
-    assert coordinator._rediscovery_backoff_s == coordinator._REDISCOVERY_BACKOFF_FLAT_MAX_S
+    assert appliance.lookups == 12
 
     # Switched on: the port moved, and the next lookup is at most a minute out.
-    lookups = appliance.lookups
     appliance.live_port = NEW_PORT
-    clock[0] += coordinator._REDISCOVERY_BACKOFF_FLAT_MAX_S
+    clock[0] += coordinator._REDISCOVERY_INTERVAL_S
     coordinator._connect_session()
-    assert appliance.lookups == lookups + 1
     assert coordinator._moved_port == NEW_PORT
 
 
-async def test_a_successful_connect_resets_the_backoff(
+async def test_a_successful_connect_allows_a_lookup_at_once(
     hass: HomeAssistant, appliance, monkeypatch
 ) -> None:
     appliance.live_port = None
@@ -334,7 +314,7 @@ async def test_a_successful_connect_resets_the_backoff(
     coordinator._connect_session()
     coordinator._close_session()
 
-    # Down again straight away: looked up at once, not after the old step.
+    # Down again straight away: looked up at once, not after the interval.
     appliance.live_port = NEW_PORT
     coordinator._connect_session()
     assert appliance.dialled[-2:] == [OLD_PORT, NEW_PORT]
@@ -445,21 +425,32 @@ def test_moved_secure_port_skips_the_current_port_and_5684(monkeypatch) -> None:
     advertised = (MULTICAST_SECURE_PORT, OLD_PORT, NEW_PORT)
     monkeypatch.setattr(probing, "_discover_advertised_ports", lambda host, **_: (advertised, 5683))
     # The conftest stub replaces the function itself; call the real one.
-    assert _real_moved_secure_port(HOST, OLD_PORT) == NEW_PORT
+    assert _moved_port(HOST, OLD_PORT) == NEW_PORT
 
     advertised = (MULTICAST_SECURE_PORT, OLD_PORT)
-    assert _real_moved_secure_port(HOST, OLD_PORT) is None
+    assert _moved_port(HOST, OLD_PORT) is None
+
+
+def test_an_advertisement_says_the_appliance_is_on_the_network(monkeypatch) -> None:
+    """Issue #1298: the lookup's other answer. An appliance that advertises
+    its ports is up, even when the port it names is the dead one; silence is
+    the switched-off one."""
+    monkeypatch.setattr(probing, "_discover_advertised_ports", lambda host: ((OLD_PORT,), 5683))
+    assert _real_moved_secure_port(HOST, OLD_PORT) == (None, True)
+
+    monkeypatch.setattr(probing, "_discover_advertised_ports", lambda host: ((), None))
+    assert _real_moved_secure_port(HOST, OLD_PORT) == (None, False)
 
 
 def test_moved_secure_port_reports_a_live_current_port_when_asked(monkeypatch) -> None:
     """A moved port still wins; the current one only when nothing else answers."""
     advertised: tuple[int, ...] = (OLD_PORT, NEW_PORT)
     monkeypatch.setattr(probing, "_discover_advertised_ports", lambda host, **_: (advertised, 5683))
-    assert _real_moved_secure_port(HOST, OLD_PORT, include_current=True) == NEW_PORT
+    assert _moved_port(HOST, OLD_PORT, include_current=True) == NEW_PORT
 
     advertised = (OLD_PORT,)
-    assert _real_moved_secure_port(HOST, OLD_PORT, include_current=True) == OLD_PORT
-    assert _real_moved_secure_port(HOST, OLD_PORT) is None
+    assert _moved_port(HOST, OLD_PORT, include_current=True) == OLD_PORT
+    assert _moved_port(HOST, OLD_PORT) is None
 
 
 @pytest.mark.parametrize(
@@ -472,11 +463,9 @@ def test_the_probe_scan_reports_a_live_current_port_when_asked(
     stored port is a board that came up during the failed handshake."""
     monkeypatch.setattr(probing, "_discover_advertised_ports", lambda host, **_: ((), None))
     monkeypatch.setattr(probing, "_clienthello_scan", lambda host, ports, preferred: live)
-    assert (
-        _real_moved_secure_port(HOST, OLD_PORT, probe_scan=True, include_current=True) == expected
-    )
+    assert _moved_port(HOST, OLD_PORT, probe_scan=True, include_current=True) == expected
     if expected == OLD_PORT:
-        assert _real_moved_secure_port(HOST, OLD_PORT, probe_scan=True) is None
+        assert _moved_port(HOST, OLD_PORT, probe_scan=True) is None
 
 
 async def test_a_tv_that_came_up_during_the_handshake_is_handshaken_again(
@@ -544,6 +533,11 @@ async def test_the_handshake_in_flight_can_be_cancelled(hass: HomeAssistant, mon
 
 
 _real_moved_secure_port = probing.moved_secure_port
+
+
+def _moved_port(*args, **kwargs) -> int | None:
+    """The port half of a lookup, for the tests that are about the port."""
+    return _real_moved_secure_port(*args, **kwargs)[0]
 
 
 class _ScriptedAppliance(_Appliance):
@@ -626,6 +620,7 @@ def test_startup_rediscovery_uses_the_stored_read_mode(hass: HomeAssistant) -> N
         host, current, device_id=None, *, probe_scan=False, include_current=False, on_silent=None
     ):
         calls.append(probe_scan)
+        return None, False
 
     with patch.object(probing, "moved_secure_port", _recorder):
         _coordinator(hass, **{CONF_DEVICE_TYPE: "washer"})._rediscover_port(40294)
@@ -640,11 +635,11 @@ def test_a_board_proven_to_have_device0_is_not_probe_scanned(hass: HomeAssistant
     coordinator = _coordinator(hass, **{CONF_READ_MODE: READ_MODE_PER_HREF})
     coordinator._flat = False  # its /device/0 answered 2.05 (_device0_answers)
 
-    with patch.object(
-        probing,
-        "moved_secure_port",
-        lambda host, current, device_id=None, *, probe_scan=False, **_: calls.append(probe_scan),
-    ):
+    def _recorder(host, current, device_id=None, *, probe_scan=False, **_):
+        calls.append(probe_scan)
+        return None, False
+
+    with patch.object(probing, "moved_secure_port", _recorder):
         coordinator._rediscover_port(40294)
 
     assert calls == [False]

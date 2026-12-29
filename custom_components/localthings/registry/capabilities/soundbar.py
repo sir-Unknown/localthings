@@ -364,37 +364,32 @@ CHANNEL_LEVEL = Capability(
     ),
 )
 
+
+def _advanced_audio_switch(key: str, field: str) -> SwitchDesc:
+    """A 0/1 switch, bound only when reported. -1 means not applicable in the
+    current sound mode, which can change after setup, hence dynamic presence."""
+    return SwitchDesc(
+        key=key,
+        field=field,
+        value_fn=lambda v: v == 1,
+        entity_category="config",
+        exists_fn=lambda rep, resources: rep.get(field) not in (None, -1),
+        dynamic_presence=True,
+        write_fn=_write(field, _int_on),
+    )
+
+
 ADVANCED_AUDIO = Capability(
     href="/sec/networkaudio/advancedaudio",
     poll_tier="warm",
     entities=(
-        SwitchDesc(
-            key="night_mode",
-            field="x.com.samsung.networkaudio.nightmode",
-            value_fn=lambda v: v == 1,
-            entity_category="config",
-            write_fn=_write("x.com.samsung.networkaudio.nightmode", _int_on),
-        ),
-        SwitchDesc(
-            key="voice_amplifier",
-            field="x.com.samsung.networkaudio.voiceamplifier",
-            value_fn=lambda v: v == 1,
-            entity_category="config",
-            write_fn=_write("x.com.samsung.networkaudio.voiceamplifier", _int_on),
-        ),
-        # -1 means not applicable in the current sound mode, which can change
-        # after setup, hence dynamic presence.
-        SwitchDesc(
-            key="bass_boost",
-            field="x.com.samsung.networkaudio.bassboost",
-            value_fn=lambda v: v == 1,
-            entity_category="config",
-            exists_fn=lambda rep, resources: (
-                rep.get("x.com.samsung.networkaudio.bassboost") not in (None, -1)
-            ),
-            dynamic_presence=True,
-            write_fn=_write("x.com.samsung.networkaudio.bassboost", _int_on),
-        ),
+        _advanced_audio_switch("night_mode", "x.com.samsung.networkaudio.nightmode"),
+        _advanced_audio_switch("voice_amplifier", "x.com.samsung.networkaudio.voiceamplifier"),
+        _advanced_audio_switch("bass_boost", "x.com.samsung.networkaudio.bassboost"),
+        _advanced_audio_switch("virtual_sound", "x.com.samsung.networkaudio.virtual"),
+        _advanced_audio_switch("moderate_bass", "x.com.samsung.networkaudio.moderatebass"),
+        # A 2026 feature, reported by the Q935GH.
+        _advanced_audio_switch("sound_elevation", "x.com.samsung.networkaudio.soundelevation"),
     ),
 )
 
@@ -462,6 +457,7 @@ AV_SOUND_SETTING = Capability(
 # isSupport is ignored, as for REAR_FAMILY: the current value being one of
 # the advertised options is the evidence (HW-Q990H; the S61B reports none).
 _PARTY_MODE = "x.com.samsung.networkaudio.partyMode"
+_PERSONAL_LISTENING = "x.com.samsung.networkaudio.personalListening"
 
 REAR_SPEAKER_POSITION = Capability(
     href="/sec/networkaudio/surroundspeaker",
@@ -484,6 +480,16 @@ REAR_SPEAKER_POSITION = Capability(
             exists_fn=lambda rep, resources: isinstance(rep.get(_PARTY_MODE), int),
             value_fn=lambda v: v == 1,
             write_fn=_write(_PARTY_MODE, _int_on),
+        ),
+        # SmartThings' Private Rear Sound. 0 off, 1 on; read and written on an
+        # HW-Q935GF, which can read back the old value at first (#1262).
+        SwitchDesc(
+            key="private_rear_sound",
+            field=_PERSONAL_LISTENING,
+            entity_category="config",
+            exists_fn=lambda rep, resources: isinstance(rep.get(_PERSONAL_LISTENING), int),
+            value_fn=lambda v: v == 1,
+            write_fn=_write(_PERSONAL_LISTENING, _int_on),
         ),
     ),
 )

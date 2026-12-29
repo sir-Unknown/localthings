@@ -197,7 +197,7 @@ DEFAULT_PUSH_INPUT_CHANGES = False
 
 # Families turned on by Wake-on-LAN. The Premiere wakes from its wired MAC
 # with Power On with Mobile on (#1054).
-WAKE_FAMILIES = frozenset({"tv", "projector"})
+WAKE_FAMILIES = frozenset({"tv", "projector", "monitor"})
 
 # Options-flow key (WAKE_FAMILIES): the one MAC the magic packet goes to,
 # instead of every MAC LocalThings knows. Absent means automatic.
@@ -208,6 +208,19 @@ CONF_WAKE_MAC = "wake_mac"
 # gate without being hardware (#670, #681), and only the owner can tell;
 # absent means every discovered subdevice is kept.
 CONF_DISABLED_SUBDEVICES = "disabled_subdevices"
+
+# Options-flow key (refrigerators): decode the freezer door as fridge XOR
+# freezer (freezerdoor.py, #1322). Absent means nobody has answered, so the
+# built-in default applies and the repair may ask; False also keeps it quiet.
+CONF_FREEZER_DOOR_XOR = "freezer_door_xor"
+FREEZER_DOOR_ISSUE = "freezer_door_encoded"
+
+# Options-flow key (families with calibrates_power, the refrigerator): measure
+# whether the power reads too high and, once the user agreed, divide it by the
+# measured factor (powerscale.py, #1156). Off also keeps the repair quiet.
+CONF_POWER_CORRECTION = "power_correction"
+DEFAULT_POWER_CORRECTION = True
+POWER_ISSUE = "power_too_high"
 
 # Options-flow key (entry.options, not entry.data): lets a user override
 # the device-wide remote-control-off write block for a specific device
@@ -354,3 +367,7 @@ SERVICE_FORGET_KNOWN_APPS = "forget_known_apps"
 SERVICE_SEARCH = "search"
 SERVICE_OPEN_SETTINGS = "open_settings"
 SERVICE_SET_SLEEP_TIMER = "set_sleep_timer"
+
+# How long after a cycle reports Finish a running stage is taken for the old
+# cycle reported again, not a new one (#1160).
+FINISH_SETTLE_S = 60.0

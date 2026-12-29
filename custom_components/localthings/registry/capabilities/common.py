@@ -132,9 +132,17 @@ def _ml_to_l(v):
     return round(n / 1000.0, 1) if n is not None else None
 
 
-def _active_alarm_codes(items):
-    """Join active alarm codes; skip retained rows Samsung leaves as
-    Deleted, and any code ending in '_OFF'.
+def _never_fired(item):
+    """A POWERbot on 8888 reports no state; docked with no fault, its one row
+    has an all-zero triggeredTime (#1209)."""
+    return "x.com.samsung.da.state" not in item and str(
+        item.get("x.com.samsung.da.triggeredTime", "")
+    ).startswith("0000-00-00")
+
+
+def active_alarm_codes(items):
+    """List active alarm codes; skip retained rows Samsung leaves as
+    Deleted, and any code ending in '_OFF' or '_E000'.
 
     Laundry boards keep a Deleted ErrorCode row in /alarms/vs/0 after the
     condition clears. Samsung also pre-populates this array with one row
@@ -147,17 +155,28 @@ def _active_alarm_codes(items):
 
     Family Hub fridges (25K_REF_LCD_FHUB10.0) mark those placeholders with
     state 'none' instead; joined, they overflow HA's 255-character state.
+
+    Rows that never fired are skipped too; see _never_fired.
+
+    System air conditioners fill the error row with DA_SAC_E_E000, state
+    'Created', next to 'FilterAlarm_OFF'. Every unit seen reports it all the
+    time, running or not, so it is read as error number zero: no error.
     """
     if not items or not isinstance(items, list):
-        return "none"
-    codes = [
+        return []
+    return [
         i.get("x.com.samsung.da.code")
         for i in items
         if isinstance(i, dict)
         and i.get("x.com.samsung.da.code")
         and str(i.get("x.com.samsung.da.state", "")).lower() not in ("deleted", "none")
-        and not str(i.get("x.com.samsung.da.code", "")).lower().endswith("_off")
+        and not _never_fired(i)
+        and not str(i.get("x.com.samsung.da.code", "")).lower().endswith(("_off", "_e000"))
     ]
+
+
+def _active_alarm_codes(items):
+    codes = active_alarm_codes(items)
     return ", ".join(codes) if codes else "none"
 
 
@@ -333,11 +352,11 @@ def _power_sensor_exists(rep, resources):
 
 
 def diagnosis_status(value):
-    """'Ready' -> the catalog's 'ready'; anything else is left raw.
+    """'Ready' and 'Pause' -> the catalog's keys; anything else is left raw.
 
     Shared by dishwasher and dryer, which report the same field.
     """
-    return "ready" if value == "Ready" else value
+    return value.lower() if value in ("Ready", "Pause") else value
 
 
 def sensor_item_value(items, sensor_type, index=0):
@@ -590,6 +609,22 @@ def _instantaneous_power_unit(rep):
     return "kW" if isinstance(unit, str) and unit.upper() == "KW" else "W"
 
 
+def _power_kept_while_off(rep, resources):
+    """A MIM-H04 kit's heads keep serving their last wattage while off (#1276).
+    Only they report `capacity`; other boards' readings while off look like
+    real standby power."""
+    if "x.com.samsung.da.capacity" not in rep or not clamp_power(
+        rep.get("x.com.samsung.da.instantaneousPower")
+    ):
+        return False
+    off = [
+        r["value"] is False if "value" in r else str(r["x.com.samsung.da.power"]).lower() == "off"
+        for href, r in resources.items()
+        if href.startswith("/power/") and ("value" in r or "x.com.samsung.da.power" in r)
+    ]
+    return bool(off) and all(off)
+
+
 HREF_ENERGY_CONSUMPTION = "/energy/consumption/vs/0"
 
 ENERGY_METER = Capability(
@@ -608,6 +643,7 @@ ENERGY_METER = Capability(
             unit="W",
             unit_fn=_instantaneous_power_unit,
             value_fn=clamp_power,
+            stale_fn=_power_kept_while_off,
             exists_fn=lambda rep, resources: (
                 is_stub_rep(rep)
                 or (
@@ -698,16 +734,20 @@ _RESETTABLE = {"replaceable", "washable"}
 
 
 def _filter_reset_supported(rep, _resources):
-    """Whether this filter resource claims a reset that exists.
+    """Whether this filter resource claims a reset it takes now.
 
     filterResetType names the reset kinds the device supports, and the corpus
     also carries ['notresetable'] -- a bare presence check reads that as a
-    yes. is_stub_rep keeps the stub carve-out an explicit exists_fn would
-    otherwise bypass (same reasoning as ENERGY_METER above).
+    yes. A MIM-H04 kit's heads name one and still answer filterResetable
+    "false" while their usage reads 0. is_stub_rep keeps the stub carve-out
+    an explicit exists_fn would otherwise bypass (same reasoning as
+    ENERGY_METER above).
     """
-    return is_stub_rep(rep) or bool(
-        _RESETTABLE & set(rep.get("x.com.samsung.da.filterResetType") or ())
-    )
+    if is_stub_rep(rep):
+        return True
+    if str(rep.get("x.com.samsung.da.filterResetable")).lower() == "false":
+        return False
+    return bool(_RESETTABLE & set(rep.get("x.com.samsung.da.filterResetType") or ()))
 
 
 def filter_reset_button(key: str, href: str) -> ButtonDesc:
@@ -739,6 +779,7 @@ def filter_reset_button(key: str, href: str) -> ButtonDesc:
         icon="mdi:restart",
         entity_category="config",
         exists_fn=_filter_reset_supported,
+        late_evidence=True,
         write_fn=write,
     )
 

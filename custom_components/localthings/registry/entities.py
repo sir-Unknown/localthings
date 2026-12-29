@@ -63,6 +63,9 @@ class SamsungEntityDescription:
     # resources is the coordinator's full href->rep snapshot, for gating
     # presence on a sibling resource (e.g. laundry.cycle_options's source).
     exists_fn: Callable[[dict, dict], bool] | None = None
+    # (rep, resources), as exists_fn: True while the device still serves a
+    # reading that no longer holds. The entity stays and reads unknown.
+    stale_fn: Callable[[dict, dict], bool] | None = None
     # Recheck exists_fn after setup: add when present, unavailable when
     # absent. For presence that follows live state, not the model. Its
     # resource's absence never prunes it from the snapshot.
@@ -113,6 +116,10 @@ class SamsungEntityDescription:
     # Wire body -> the body to merge into the cache, for a write whose effect
     # the device reports in fields it never accepts. The wire body is unchanged.
     optimistic_fn: Callable[[dict], dict] | None = None
+    # (resources) -> {canonical href: fields}: current settings the board
+    # drops unless they go out with this write. The coordinator sends them
+    # along, through /device/0 and in this order when they span more than one.
+    restate_fn: Callable[[dict[str, dict]], dict[str, dict]] | None = None
     # A write that must not be resent once it may have reached the device:
     # a lost reply can follow one that landed, and a relative seek or a skip
     # would then apply twice. A write that never left is still retried.
@@ -125,7 +132,10 @@ class SamsungEntityDescription:
     # href aren't held back.
     command_fn: PayloadPredicate = None
     # The device can refuse a command inside a 2.04 and say so in the body,
-    # {"controlResponse": {"result": false}} (AV boards).
+    # {"controlResponse": {"result": false}}. A write that can be read back is
+    # always checked for it, and fails only if a live GET doesn't show the
+    # value. True also checks a command with nothing to read back, and leaves
+    # the live GET to confirm_on_refusal (AV boards).
     control_response: bool = False
     # Overrides the family's write-settle window, for a resource the board
     # reads back at once; None keeps the family's.
@@ -181,6 +191,9 @@ class SensorDesc(SamsungEntityDescription):
 @dataclass(frozen=True, kw_only=True)
 class BinarySensorDesc(SamsungEntityDescription):
     device_class: str | None = None  # value_fn must return bool
+    # Opt-in: once this starts matching the live rep, read off for
+    # FINISH_SETTLE_S whatever rep_fn says -- see binary_sensor.py's is_on.
+    settle_off_fn: Callable[[dict], bool] | None = None
 
 
 @dataclass(frozen=True, kw_only=True)

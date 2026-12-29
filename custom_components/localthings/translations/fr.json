@@ -136,6 +136,9 @@
       "softener_low": {
         "name": "Niveau d'adoucissant bas"
       },
+      "rinse_aid_empty": {
+        "name": "Liquide de rinçage vide"
+      },
       "add_wash_available": {
         "name": "AddWash autorisé"
       },
@@ -688,6 +691,22 @@
           "0f": "Nuit"
         }
       },
+      "dishwasher_cycle_dw80b7070ap": {
+        "name": "Programme",
+        "state": {
+          "82": "Auto",
+          "83": "Normal",
+          "84": "Intensif",
+          "85": "Délicat",
+          "86": "Express 60",
+          "90": "Prélavage intensif",
+          "88": "Autonettoyage",
+          "8e": "Plastique",
+          "8d": "Casseroles et poêles",
+          "8f": "Spécial bébé",
+          "02": "Nuit"
+        }
+      },
       "dispense_type": {
         "name": "Type de distribution"
       },
@@ -747,7 +766,15 @@
           "0b": "Rafraîchissement à l'air",
           "0d": "Soin de la literie à l'air",
           "0c": "Assainissement à l'air",
-          "87": "Séchage sur grille"
+          "87": "Séchage sur grille",
+          "0e": "Intensif",
+          "15": "Repassage facile",
+          "65": "Laine",
+          "74": "Vêtements de sport",
+          "7d": "Rafraîchissement",
+          "7e": "Aération",
+          "82": "Petite charge",
+          "83": "Express 40'"
         }
       },
       "dryer_cycle_table_03": {
@@ -1279,7 +1306,15 @@
           "e5": "Serviettes",
           "c3": "Vêtements d'extérieur",
           "c1": "Power Bubble",
-          "3c": "Économie d'énergie"
+          "3c": "Économie d'énergie",
+          "0e": "Intensif",
+          "15": "Repassage facile",
+          "16": "Vêtements de sport",
+          "21": "Serviettes",
+          "f2": "Vapeur profonde",
+          "f3": "Anti-allergènes",
+          "f4": "Express 15'",
+          "f5": "Autonettoyage+"
         }
       },
       "washer_cycle_table_02": {
@@ -1840,6 +1875,9 @@
       "burner_power_level": {
         "name": "Niveau de puissance du foyer {number}"
       },
+      "burner_timer_remaining": {
+        "name": "Temps restant du minuteur du foyer {number}"
+      },
       "clean_level": {
         "name": "Niveau de propreté"
       },
@@ -1968,13 +2006,15 @@
       "diagnosis": {
         "name": "Diagnostic",
         "state": {
-          "ready": "Prêt"
+          "ready": "Prêt",
+          "pause": "En pause"
         }
       },
       "diagnosis_status": {
         "name": "État du diagnostic",
         "state": {
-          "ready": "Prêt"
+          "ready": "Prêt",
+          "pause": "En pause"
         }
       },
       "drum_clean_cycles_remaining": {
@@ -2050,6 +2090,12 @@
       },
       "fridge_temperature": {
         "name": "Température du réfrigérateur"
+      },
+      "freezer_target_temperature": {
+        "name": "Température cible du congélateur"
+      },
+      "fridge_target_temperature": {
+        "name": "Température cible du réfrigérateur"
       },
       "kimchi_ripening_status": {
         "name": "{instance_name} : état de maturation"
@@ -2170,6 +2216,7 @@
           "delaywash": "Départ différé",
           "weightsensing": "Détection de la charge",
           "laundrysensing": "Détection du linge",
+          "dirtysensing": "Détection de la saleté",
           "wash": "Lavage",
           "rinse": "Rinçage",
           "spin": "Essorage",
@@ -2177,6 +2224,7 @@
           "steaming": "Vapeur",
           "airwashing": "Lavage à l'air",
           "aidrying": "Séchage IA",
+          "cleaningfilter": "Nettoyage du filtre",
           "drying": "Séchage",
           "dryingwithdooropen": "Aération",
           "cooling": "Refroidissement",
@@ -2254,6 +2302,9 @@
           "wash": "À nettoyer",
           "replace": "À remplacer"
         }
+      },
+      "water_filter_state": {
+        "name": "État du filtre à eau"
       },
       "ice_making_status": {
         "name": "{instance_name} : production",
@@ -2920,6 +2971,18 @@
       "sound_grouping": {
         "name": "Regroupement du son"
       },
+      "private_rear_sound": {
+        "name": "Son arrière privé"
+      },
+      "virtual_sound": {
+        "name": "Son virtuel"
+      },
+      "moderate_bass": {
+        "name": "Basses modérées"
+      },
+      "sound_elevation": {
+        "name": "Élévation du son"
+      },
       "auto_update": {
         "name": "Mise à jour automatique"
       },
@@ -3230,6 +3293,7 @@
       "reauth_unsupported": "Cet appareil n'a aucun identifiant à renouveler ici. S'il ne répond plus, supprimez-le puis ajoutez-le à nouveau."
     },
     "progress": {
+      "probing": "Connexion à {host}. Cela peut prendre quelques minutes si l'appareil est lent à répondre.",
       "legacy_token": "En attente de l'envoi d'un jeton d'appareil par {host} à Home Assistant sur le port 8889. Pendant que Home Assistant attend, activez Remote Control, Smart Control ou Smart Connect selon votre modèle, en suivant les instructions du manuel. Cela prend jusqu'à une minute et demie."
     }
   },
@@ -3245,7 +3309,9 @@
           "debug_write": "Débogage : écrire dans une ressource",
           "camera_casting": "Diffusion des caméras",
           "push_input_changes": "Changements d'entrée instantanés",
-          "wake_mac": "Adresse Wake-on-LAN"
+          "wake_mac": "Adresse Wake-on-LAN",
+          "freezer_door": "Porte du congélateur",
+          "power_correction": "Correction de la puissance"
         }
       },
       "settings": {
@@ -3345,6 +3411,21 @@
         "data": {
           "wake_mac": "Adresse MAC"
         }
+      },
+      "freezer_door": {
+        "title": "Porte du congélateur",
+        "description": "Activez ce réglage uniquement si la porte du congélateur s'affiche comme ouverte quand seule celle du réfrigérateur est ouverte, et comme fermée quand les deux sont ouvertes. LocalThings déduit alors l'état réel de la porte du congélateur des deux lectures. Cet état est mis à jour environ 2 secondes plus tard.",
+        "data": {
+          "freezer_door_xor": "Déduire la porte du congélateur des lectures des deux portes"
+        }
+      },
+      "power_correction": {
+        "title": "Correction de la puissance",
+        "description": "Certains réfrigérateurs indiquent environ 15 fois plus de puissance qu'ils n'en consomment. LocalThings compare la puissance au compteur d'énergie, ce qui prend au moins un jour, et vous demande votre accord avant toute correction.\n\nFacteur utilisé : {factor}\n\nActiver ou désactiver la correction provoque un saut dans l'historique de puissance. Une nouvelle mesure oublie le facteur et affiche la puissance non corrigée jusqu'à ce que vous en acceptiez un nouveau.",
+        "data": {
+          "power_correction": "Corriger la puissance quand elle est trop élevée",
+          "restart_power_calibration": "Oublier le facteur et mesurer à nouveau"
+        }
       }
     },
     "error": {
@@ -3373,6 +3454,51 @@
     "removed_entities": {
       "title": "Entités supprimées de {device_name}",
       "description": "LocalThings a supprimé de {device_name} des entités qu'il ne fournit plus, généralement parce qu'elles sont devenues un autre type d'entité dans cette version. Ces automatisations et scripts y font encore référence :\n\n{entities}\n\nMettez-les à jour pour utiliser les entités de remplacement de la page de l'appareil, puis ignorez cet avis."
+    },
+    "freezer_door_encoded": {
+      "title": "La porte du congélateur de {device_name} est peut-être mal affichée",
+      "fix_flow": {
+        "step": {
+          "freezer_open": {
+            "title": "Vérifier la porte du congélateur de {device_name}",
+            "description": "Chaque fois que la porte du réfrigérateur s'ouvre ou se ferme, celle du congélateur change aussi dans Home Assistant. Certains réfrigérateurs signalent leurs portes de cette façon, et LocalThings peut en déduire l'état réel de la porte du congélateur.\n\nUn court test montre si le vôtre en fait partie. Ouvrez uniquement la porte du congélateur, laissez-la ouverte, puis continuez. La vérification dure quelques secondes."
+          },
+          "both_open": {
+            "title": "Vérifier la porte du congélateur de {device_name}",
+            "description": "Laissez la porte du congélateur ouverte, ouvrez aussi celle du réfrigérateur, puis continuez."
+          }
+        },
+        "error": {
+          "fridge_open": "La porte du réfrigérateur est signalée comme ouverte. Fermez-la, laissez celle du congélateur ouverte et réessayez.",
+          "freezer_closed": "La porte du congélateur n'est pas encore signalée comme ouverte. Ouvrez-la et réessayez.",
+          "fridge_closed": "La porte du réfrigérateur n'est pas encore signalée comme ouverte. Laissez les deux portes ouvertes et réessayez.",
+          "unsettled": "L'état des portes a changé pendant le test. Laissez-les telles quelles et réessayez.",
+          "cannot_read": "LocalThings n'a pas pu lire l'état des portes. Vérifiez que le réfrigérateur est connecté, puis réessayez."
+        },
+        "abort": {
+          "not_encoded": "La porte du congélateur est signalée comme ouverte quand les deux portes sont ouvertes : ce réfrigérateur ne signale donc pas ses portes de cette façon. Rien n'a été modifié et LocalThings ne posera plus la question.\n\nVous pouvez toujours modifier ce réglage pour {device_name} dans Configurer > Porte du congélateur.",
+          "not_loaded": "Cet appareil n'est pas encore connecté. Réessayez une fois qu'il est chargé."
+        }
+      }
+    },
+    "power_too_high": {
+      "title": "La puissance de {device_name} affichée est trop élevée",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Corriger la puissance de {device_name} ?",
+            "description": "Ce réfrigérateur indique environ {factor} fois plus de puissance que ce que donne son propre compteur d'énergie. Il a indiqué {reported} W en moyenne, alors que le compteur donne environ {counted} W.\n\nLocalThings peut diviser la puissance par ce facteur. L'historique de puissance montrera alors une chute soudaine, car les valeurs déjà enregistrées ne changent pas. Le total d'énergie reste le même.\n\nLocalThings continue d'affiner le facteur pendant quelques jours, puis n'y touche plus. Vous pouvez désactiver la correction dans Configurer > Correction de la puissance.",
+            "menu_options": {
+              "apply": "Corriger la puissance",
+              "decline": "Laisser tel quel et ne plus demander"
+            }
+          }
+        },
+        "abort": {
+          "not_needed": "D'après les dernières lectures, la puissance n'est plus trop élevée : rien n'a été modifié.",
+          "not_loaded": "Cet appareil n'est pas encore connecté. Réessayez une fois qu'il est chargé."
+        }
+      }
     }
   },
   "exceptions": {
@@ -3611,6 +3737,7 @@
         "door_cooler": "Porte du réfrigérateur",
         "door_fridge": "Porte du réfrigérateur",
         "door_cvroom": "Porte de la zone flexible",
+        "door_midroom": "Porte du compartiment central",
         "door_winecellar": "Porte de la cave à vin",
         "door_onedoorfreezer": "Porte principale",
         "door_onedoorkimchi": "Porte principale",

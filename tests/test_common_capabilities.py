@@ -390,6 +390,24 @@ class TestWmSetinfoFlags:
             == "LE"
         )
 
+    @pytest.mark.parametrize(
+        ("extra", "expected"),
+        [
+            ({"x.com.samsung.da.triggeredTime": "0000-00-00T00:00:00"}, "none"),
+            ({"x.com.samsung.da.triggeredTime": "2026-12-25T10:00:00"}, "4"),
+            ({}, "4"),
+            (
+                {
+                    "x.com.samsung.da.triggeredTime": "0000-00-00T00:00:00",
+                    "x.com.samsung.da.state": "Triggered",
+                },
+                "4",
+            ),
+        ],
+    )
+    def test_a_stateless_row_with_a_zero_time_never_fired(self, extra, expected):
+        assert common._active_alarm_codes([{"x.com.samsung.da.code": "4", **extra}]) == expected
+
     def test_off_suffixed_placeholder_codes_filtered(self):
         """issue #166: Samsung pre-populates /alarms/vs/0 with one row per
         supported alarm *type*, each carrying a '<Name>_OFF' placeholder
@@ -433,6 +451,24 @@ class TestWmSetinfoFlags:
             )
             == "FilterAlarm"
         )
+
+    def test_system_ac_error_number_zero_filtered(self):
+        """System air conditioners report DA_SAC_E_E000 as 'Created' all the
+        time. A numbered error and a filter alarm beside it still show."""
+        no_error = {
+            "x.com.samsung.da.alarmType": "Device",
+            "x.com.samsung.da.code": "DA_SAC_E_E000",
+            "x.com.samsung.da.state": "Created",
+        }
+        filter_alarm = {
+            "x.com.samsung.da.alarmType": "Device",
+            "x.com.samsung.da.code": "FilterAlarm",
+            "x.com.samsung.da.state": "Created",
+        }
+        numbered = {**no_error, "x.com.samsung.da.code": "DA_SAC_E_E101"}
+        assert common._active_alarm_codes([no_error]) == "none"
+        assert common._active_alarm_codes([no_error, filter_alarm]) == "FilterAlarm"
+        assert common._active_alarm_codes([numbered]) == "DA_SAC_E_E101"
 
     def test_family_hub_none_state_placeholders_filtered(self):
         """Family Hub (25K_REF_LCD_FHUB10.0) placeholders carry state 'none'."""
@@ -556,6 +592,46 @@ class TestEnergyMeter:
         pw = next(e for e in common.ENERGY_METER.entities if e.key == "power_watts")
         assert pw.exists_fn is not None
         assert pw.exists_fn({"x.com.samsung.da.instantaneousPower": "150"}, {}) is True
+
+    @pytest.mark.parametrize(
+        ("reading", "power", "stale"),
+        [
+            ("949", {"/power/vs/0": {"x.com.samsung.da.power": "Off"}}, True),
+            ("949", {"/power/0": {"value": False}}, True),
+            ("949", {"/power/vs/0": {"x.com.samsung.da.power": "On"}}, False),
+            ("949", {"/power/0": {"value": True}}, False),
+            # A true 0 keeps reading 0.
+            ("0", {"/power/vs/0": {"x.com.samsung.da.power": "Off"}}, False),
+            # No power state to go by.
+            ("949", {}, False),
+            ("949", {"/power/vs/0": {}}, False),
+            # A heat pump heating water with its heating zone off.
+            (
+                "1234",
+                {
+                    "/power/vs/0": {"x.com.samsung.da.power": "Off"},
+                    "/power/dhw/vs/0": {"x.com.samsung.da.power": "On"},
+                },
+                False,
+            ),
+        ],
+    )
+    def test_power_kept_while_off_is_stale(self, reading, power, stale):
+        """#1276: some boards keep serving the last wattage after power-off."""
+        pw = next(e for e in common.ENERGY_METER.entities if e.key == "power_watts")
+        assert pw.stale_fn is not None
+        rep = {
+            "x.com.samsung.da.instantaneousPower": reading,
+            "x.com.samsung.da.capacity": "9_3000",
+        }
+        assert pw.stale_fn(rep, power) is stale
+
+    def test_a_standby_reading_while_off_stands(self):
+        """A CAC board, which reports no `capacity`, reads 15 W while off."""
+        pw = next(e for e in common.ENERGY_METER.entities if e.key == "power_watts")
+        assert pw.stale_fn is not None
+        off = {"/power/vs/0": {"x.com.samsung.da.power": "Off"}}
+        assert pw.stale_fn({"x.com.samsung.da.instantaneousPower": "15"}, off) is False
 
     def test_energy_kwh_hidden_when_cumulative_power_absent(self):
         kwh = next(e for e in common.ENERGY_METER.entities if e.key == "energy_kwh")
@@ -896,6 +972,17 @@ def test_water_filter_reset_needs_a_reset_the_device_says_it_supports():
     assert not _reset_gate({"x.com.samsung.da.filterResetType": ["notresetable"]})
     assert not _reset_gate({"x.com.samsung.da.filterResetType": []})
     assert not _reset_gate({"x.com.samsung.da.filterUsage": "40"})
+
+
+def test_filter_reset_is_offered_only_while_the_device_takes_one():
+    """A MIM-H04 kit's heads name a washable reset and still answer
+    filterResetable false while their usage reads 0. It is live state, so the
+    button comes and goes with it."""
+    washable = {"x.com.samsung.da.filterResetType": ["washable"]}
+    assert _reset_gate({**washable, "x.com.samsung.da.filterResetable": "true"})
+    assert not _reset_gate({**washable, "x.com.samsung.da.filterResetable": "false"})
+    desc = next(e for e in common.WATER_FILTER.entities if e.key == "filter_reset")
+    assert desc.late_evidence
 
 
 def test_water_filter_reset_survives_an_unfetched_stub():

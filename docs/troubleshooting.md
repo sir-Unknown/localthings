@@ -32,7 +32,7 @@ Find the message that setup showed. The Home Assistant log usually has the code 
 | "The appliance refused the pre-shared key" | `psk_rejected` | See [The key is refused](#the-key-is-refused). |
 | "Appliance not found behind this address" | `non_appliance_stack` | Wake the appliance, then check that [multicast](#network-requirements) reaches Home Assistant. |
 | "No device token arrived" | `token_not_received` | See [Device tokens](#device-tokens). |
-| "Unknown error occurred", with nothing in the log | none | Open Home Assistant by its local IP address and port, not through a reverse proxy or tunnel. Setup can take longer than the proxy allows ([#742](https://github.com/mbillow/localthings/issues/742)). |
+| "Unknown error occurred", with nothing in the log | none | Update LocalThings. In 0.44.0 and earlier, setup could take longer than a reverse proxy or tunnel allows ([#742](https://github.com/mbillow/localthings/issues/742)). If you can't update, open Home Assistant by its local IP address and port. |
 
 ### Appliances with no local connection
 
@@ -82,9 +82,9 @@ LocalThings can't get this key for you, and there's no official way to get it. [
 
 ### The key is refused
 
-- **Use the owner's UUID as the identity**, not the appliance's. In the credential record it's `rowneruuid`.
-- **Read the key again if the appliance has been re-added to SmartThings.** Adding it again can change the key and the owner, and only the phone that added it holds the new one. If the owner UUIDs don't match, add the appliance to SmartThings again from the phone you're reading, then read the key again ([#1185](https://github.com/mbillow/localthings/issues/1185)).
-- **Some 2019 TVs refuse a key that looks correct.** This is still open in [#1009](https://github.com/mbillow/localthings/issues/1009).
+- **Use the owner's UUID as the identity**, not the appliance's. Setup fills it in when the appliance reports it. The credential store has it as `rowneruuid`. If the two differ, try the key with the filled-in one first, then with the other.
+- **Read the key again if the appliance has been re-added to SmartThings.** Adding it again can change the key and the owner, and only the phone that added it holds the new one. Owner UUIDs that don't match aren't proof of that: in [#1185](https://github.com/mbillow/localthings/issues/1185#issuecomment-7891337842) they still didn't match after the refrigerator was added again, and its new key worked. If the key is refused with both UUIDs, add the appliance to SmartThings again from the phone you're reading, then read the key again.
+- **Some 2018 and 2019 TVs refuse a key that looks correct.** On two of them, the key opened only the TV's setup service, which has no controls. One had a separate service for the controls, with no owner, and it refused the key. We don't know of a way to get a key for that service ([#1009](https://github.com/mbillow/localthings/issues/1009)).
 
 ## Device tokens
 
@@ -111,7 +111,10 @@ An occasional handshake warning in the log is normal if the entities keep updati
 - **"Remote control is turned off on this device".** Turn on Remote Control or Smart Control at the appliance. Many appliances turn it off again when a cycle ends, the door opens or some time passes. The **Smart Control** sensor shows what the appliance reports.
 - **No power sensor on a washer, dryer or dishwasher.** Most report a fixed placeholder (`-500`) instead of a real reading, so LocalThings creates no sensor ([#1068](https://github.com/mbillow/localthings/issues/1068)).
 - **No power sensor on an air conditioner.** Some boards count energy but never report their current draw. You can [estimate it from the energy sensor](#estimating-power-from-the-energy-sensor).
+- **An air conditioner's power reads unknown while it's off.** Some multi-split kits keep reporting the last reading after you switch a unit off, so LocalThings hides it until the unit is on again ([#1276](https://github.com/mbillow/localthings/issues/1276)).
+- **A refrigerator's power reads far too high.** Some models, such as Family Hubs, report about 15 times more power than they use ([#1156](https://github.com/mbillow/localthings/issues/1156)). After at least a day of readings, LocalThings compares the power with the energy counter and raises a repair that offers to correct it. The power history then drops suddenly, because recorded values don't change. To undo it or measure again, open **Configure > Power correction**. The corrected value is an average over about 15 minutes, not the draw at that moment.
 - **The energy total doesn't increase.** Some washers and dryers stop counting while they can't reach SmartThings ([#668](https://github.com/mbillow/localthings/issues/668)).
+- **Opening the fridge door also marks the freezer door open.** Some refrigerators report the freezer door mixed with the fridge door. After a few openings LocalThings raises a repair with a short test, and turns on **Configure > Freezer door** if the test confirms it ([#1322](https://github.com/mbillow/localthings/issues/1322)). Family Hub models do something similar that can't be undone: an open upper door marks every door open ([#1171](https://github.com/mbillow/localthings/issues/1171)).
 - **A duplicate or empty device.** Open **Configure > Subdevices** on the entry and untick the one that isn't real.
 - **A cycle shows a code instead of a name, or the wrong name.** Open a [device-support issue](https://github.com/mbillow/localthings/issues/new?template=device-support.yml) with a diagnostics download. List each code with the name that the appliance or SmartThings shows.
 - **"Downloaded cycles not set up" notice.** See [Downloaded cycles](#downloaded-cycles).

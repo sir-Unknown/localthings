@@ -136,6 +136,9 @@
       "softener_low": {
         "name": "Aggiungi ammorbidente"
       },
+      "rinse_aid_empty": {
+        "name": "Brillantante esaurito"
+      },
       "add_wash_available": {
         "name": "AddWash consentito"
       },
@@ -688,6 +691,22 @@
           "0f": "Notte"
         }
       },
+      "dishwasher_cycle_dw80b7070ap": {
+        "name": "Ciclo",
+        "state": {
+          "82": "Automatico",
+          "83": "Normale",
+          "84": "Intenso",
+          "85": "Delicato",
+          "86": "Express 60",
+          "90": "Prelavaggio intenso",
+          "88": "Autopulizia",
+          "8e": "Plastica",
+          "8d": "Pentole e padelle",
+          "8f": "Bambini",
+          "02": "Notte"
+        }
+      },
       "dispense_type": {
         "name": "Tipo erogazione"
       },
@@ -747,7 +766,15 @@
           "0b": "Rinfresco ad aria",
           "0d": "Cura biancheria da letto ad aria",
           "0c": "Igienizzazione ad aria",
-          "87": "Asciugatura su griglia"
+          "87": "Asciugatura su griglia",
+          "0e": "Intenso",
+          "15": "Pronto da stirare",
+          "65": "Lana",
+          "74": "Abbigliamento sportivo",
+          "7d": "Rinfresca",
+          "7e": "Arieggiatura",
+          "82": "Carico ridotto",
+          "83": "Express 40'"
         }
       },
       "dryer_cycle_table_03": {
@@ -1279,7 +1306,15 @@
           "e5": "Asciugamani",
           "c3": "Capi outdoor",
           "c1": "Power Bubble",
-          "3c": "Risparmio energetico"
+          "3c": "Risparmio energetico",
+          "0e": "Intenso",
+          "15": "Pronto da stirare",
+          "16": "Abbigliamento sportivo",
+          "21": "Asciugamani",
+          "f2": "Vapore profondo",
+          "f3": "Anti-allergia",
+          "f4": "Express 15'",
+          "f5": "Self Clean+"
         }
       },
       "washer_cycle_table_02": {
@@ -1840,6 +1875,9 @@
       "burner_power_level": {
         "name": "Livello di potenza fornello {number}"
       },
+      "burner_timer_remaining": {
+        "name": "Tempo rimanente del timer fornello {number}"
+      },
       "clean_level": {
         "name": "Livello di pulizia"
       },
@@ -1968,13 +2006,15 @@
       "diagnosis": {
         "name": "Diagnosi",
         "state": {
-          "ready": "Pronto"
+          "ready": "Pronto",
+          "pause": "In pausa"
         }
       },
       "diagnosis_status": {
         "name": "Stato diagnosi",
         "state": {
-          "ready": "Pronto"
+          "ready": "Pronto",
+          "pause": "In pausa"
         }
       },
       "drum_clean_cycles_remaining": {
@@ -2050,6 +2090,12 @@
       },
       "fridge_temperature": {
         "name": "Temperatura frigorifero"
+      },
+      "freezer_target_temperature": {
+        "name": "Temperatura obiettivo congelatore"
+      },
+      "fridge_target_temperature": {
+        "name": "Temperatura obiettivo frigorifero"
       },
       "kimchi_ripening_status": {
         "name": "{instance_name}: stato maturazione"
@@ -2170,6 +2216,7 @@
           "delaywash": "Ritardo di avvio",
           "weightsensing": "Rilevamento del carico",
           "laundrysensing": "Rilevamento del bucato",
+          "dirtysensing": "Rilevamento dello sporco",
           "wash": "Lavaggio",
           "rinse": "Risciacquo",
           "spin": "Centrifuga",
@@ -2177,6 +2224,7 @@
           "steaming": "Vapore",
           "airwashing": "Lavaggio ad aria",
           "aidrying": "Asciugatura AI",
+          "cleaningfilter": "Pulizia del filtro",
           "drying": "Asciugatura",
           "dryingwithdooropen": "Ventilazione",
           "cooling": "Raffreddamento",
@@ -2254,6 +2302,9 @@
           "wash": "Lavare",
           "replace": "Sostituire"
         }
+      },
+      "water_filter_state": {
+        "name": "Stato del filtro dell'acqua"
       },
       "ice_making_status": {
         "name": "{instance_name}: stato produzione",
@@ -2920,6 +2971,18 @@
       "sound_grouping": {
         "name": "Raggruppamento audio"
       },
+      "private_rear_sound": {
+        "name": "Audio posteriore privato"
+      },
+      "virtual_sound": {
+        "name": "Audio virtuale"
+      },
+      "moderate_bass": {
+        "name": "Bassi moderati"
+      },
+      "sound_elevation": {
+        "name": "Elevazione del suono"
+      },
       "auto_update": {
         "name": "Aggiornamento automatico"
       },
@@ -3230,6 +3293,7 @@
       "reauth_unsupported": "Questo apparecchio non ha credenziali da rinnovare qui. Se ha smesso di rispondere, rimuovilo e aggiungilo di nuovo."
     },
     "progress": {
+      "probing": "Connessione a {host}. Può richiedere un paio di minuti se il dispositivo risponde lentamente.",
       "legacy_token": "In attesa che {host} invii un token del dispositivo a Home Assistant sulla porta 8889. Mentre Home Assistant attende, attiva Remote Control, Smart Control o Smart Connect in base al modello, seguendo le istruzioni del manuale. Richiede fino a un minuto e mezzo."
     }
   },
@@ -3245,7 +3309,9 @@
           "debug_write": "Debug: scrivi su una risorsa",
           "camera_casting": "Trasmissione telecamere",
           "push_input_changes": "Cambi di ingresso immediati",
-          "wake_mac": "Indirizzo Wake-on-LAN"
+          "wake_mac": "Indirizzo Wake-on-LAN",
+          "freezer_door": "Sportello congelatore",
+          "power_correction": "Correzione della potenza"
         }
       },
       "settings": {
@@ -3345,6 +3411,21 @@
         "data": {
           "wake_mac": "Indirizzo MAC"
         }
+      },
+      "freezer_door": {
+        "title": "Sportello congelatore",
+        "description": "Attiva questa opzione solo se lo sportello del congelatore risulta aperto quando è aperto solo quello del frigorifero e chiuso quando sono aperti entrambi. LocalThings ricava allora lo stato reale dello sportello del congelatore dalle due letture. Lo stato si aggiorna circa 2 secondi più tardi.",
+        "data": {
+          "freezer_door_xor": "Ricava lo sportello del congelatore dalle letture di entrambi gli sportelli"
+        }
+      },
+      "power_correction": {
+        "title": "Correzione della potenza",
+        "description": "Alcuni frigoriferi segnalano circa 15 volte più potenza di quella che consumano. LocalThings confronta la potenza con il contatore di energia, operazione che richiede almeno un giorno, e chiede conferma prima di correggere qualsiasi valore.\n\nFattore in uso: {factor}\n\nAttivare o disattivare la correzione provoca un salto nella cronologia della potenza. Una nuova misurazione elimina il fattore e mostra la potenza non corretta finché non ne accetti uno nuovo.",
+        "data": {
+          "power_correction": "Correggi la potenza quando risulta troppo alta",
+          "restart_power_calibration": "Elimina il fattore e misura di nuovo"
+        }
       }
     },
     "error": {
@@ -3373,6 +3454,51 @@
     "removed_entities": {
       "title": "Entità rimosse da {device_name}",
       "description": "LocalThings ha rimosso da {device_name} entità che non fornisce più, di solito perché in questa versione sono diventate un altro tipo di entità. Queste automazioni e questi script vi fanno ancora riferimento:\n\n{entities}\n\nAggiornali per usare le entità sostitutive nella pagina del dispositivo, quindi ignora questo avviso."
+    },
+    "freezer_door_encoded": {
+      "title": "Lo sportello del congelatore di {device_name} potrebbe essere errato",
+      "fix_flow": {
+        "step": {
+          "freezer_open": {
+            "title": "Controlla lo sportello del congelatore di {device_name}",
+            "description": "Ogni volta che lo sportello del frigorifero si apre o si chiude, in Home Assistant cambia anche quello del congelatore. Alcuni frigoriferi segnalano gli sportelli in questo modo e LocalThings può ricavarne lo stato reale dello sportello del congelatore.\n\nUn breve test mostra se il tuo è uno di questi. Apri solo lo sportello del congelatore, lascialo aperto e continua. Il controllo richiede alcuni secondi."
+          },
+          "both_open": {
+            "title": "Controlla lo sportello del congelatore di {device_name}",
+            "description": "Lascia aperto lo sportello del congelatore, apri anche quello del frigorifero e continua."
+          }
+        },
+        "error": {
+          "fridge_open": "Lo sportello del frigorifero risulta aperto. Chiudilo, lascia aperto quello del congelatore e riprova.",
+          "freezer_closed": "Lo sportello del congelatore non risulta ancora aperto. Aprilo e riprova.",
+          "fridge_closed": "Lo sportello del frigorifero non risulta ancora aperto. Tieni aperti entrambi gli sportelli e riprova.",
+          "unsettled": "Gli sportelli sono cambiati durante il test. Lasciali come sono e riprova.",
+          "cannot_read": "LocalThings non è riuscito a leggere gli sportelli. Controlla che il frigorifero sia connesso e riprova."
+        },
+        "abort": {
+          "not_encoded": "Lo sportello del congelatore risulta aperto mentre entrambi gli sportelli sono aperti, quindi questo frigorifero non li segnala in quel modo. Non è stato modificato nulla e LocalThings non lo chiederà più.\n\nPuoi comunque modificare questa opzione per {device_name} in Configura > Sportello congelatore.",
+          "not_loaded": "Questo dispositivo non è ancora connesso. Riprova dopo il caricamento."
+        }
+      }
+    },
+    "power_too_high": {
+      "title": "La potenza di {device_name} risulta troppo alta",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Correggere la potenza di {device_name}?",
+            "description": "Questo frigorifero segnala circa {factor} volte più potenza di quanto risulta dal suo contatore di energia. In media ha segnalato {reported} W, mentre il contatore indica circa {counted} W.\n\nLocalThings può dividere la potenza per questo fattore. La cronologia della potenza mostrerà allora un calo improvviso, perché i valori già registrati non cambiano. Il totale di energia resta invariato.\n\nLocalThings continua a perfezionare il fattore per alcuni giorni, poi non lo modifica più. Puoi disattivare la correzione in Configura > Correzione della potenza.",
+            "menu_options": {
+              "apply": "Correggi la potenza",
+              "decline": "Lascia così e non chiedere più"
+            }
+          }
+        },
+        "abort": {
+          "not_needed": "Dalle ultime letture la potenza non risulta più troppo alta, quindi non è stato modificato nulla.",
+          "not_loaded": "Questo dispositivo non è ancora connesso. Riprova dopo il caricamento."
+        }
+      }
     }
   },
   "exceptions": {
@@ -3611,6 +3737,7 @@
         "door_cooler": "Sportello frigorifero",
         "door_fridge": "Sportello frigorifero",
         "door_cvroom": "Sportello zona flessibile",
+        "door_midroom": "Sportello scomparto centrale",
         "door_winecellar": "Sportello cantinetta",
         "door_onedoorfreezer": "Sportello principale",
         "door_onedoorkimchi": "Sportello principale",

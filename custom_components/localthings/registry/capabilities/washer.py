@@ -23,6 +23,7 @@ from ..capability import Capability
 from ..entities import BinarySensorDesc, SelectDesc, SensorDesc, SwitchDesc
 from .laundry import (
     LAUNDRY_OUT_TIME,
+    OPTION_KIND_DRY,
     OPTION_KIND_RINSE,
     OPTION_KIND_SOIL,
     OPTION_KIND_SPIN,
@@ -93,6 +94,7 @@ from .operational import (
 # out of the app (issue #736), and a WW10M86INOA/EN's owner named BD (#798).
 # A WW9000HE's owner named its 22 codes from the panel (#635); none overlap
 # the codes above. A WF13N7510KW/NZ's owner named seven more (#1059).
+# WW22N6850QX adds eight more cycle codes (#464).
 # ---------------------------------------------------------------------------
 
 # /washer/vs/0 -- wash temperature, spin speed, rinse cycle count, soil level.
@@ -328,14 +330,21 @@ WASHER_SETTINGS = Capability(
         ),
         # Washer/dryer combo units carry a dryLevel field on the wash
         # resource itself (issue #22). Self-gates off on plain washers,
-        # which never report supportedDryLevel.
+        # which never report supportedDryLevel. A 0xD mask never allows None,
+        # not even on the AWM-US-M64's course 96, which defaults to it, so
+        # None (no drying) stays on offer.
         SelectDesc(
             key="dry_level",
             field="x.com.samsung.da.dryLevel",
             icon="mdi:tumble-dryer",
             entity_category="config",
             translation_key="washer_dry_level",
-            options_field="x.com.samsung.da.supportedDryLevel",
+            options=course_narrowed_options(
+                OPTION_KIND_DRY,
+                "x.com.samsung.da.dryLevel",
+                "x.com.samsung.da.supportedDryLevel",
+                always=("None",),
+            ),
             exists_fn=lambda rep, resources: bool(rep.get("x.com.samsung.da.supportedDryLevel")),
             write_fn=lambda p, rep, href=None: (
                 ["washer", "vs", "0"],

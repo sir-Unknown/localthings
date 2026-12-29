@@ -136,6 +136,9 @@
       "softener_low": {
         "name": "Niski poziom środka zmiękczającego"
       },
+      "rinse_aid_empty": {
+        "name": "Brak nabłyszczacza"
+      },
       "add_wash_available": {
         "name": "AddWash dozwolone"
       },
@@ -688,6 +691,22 @@
           "0f": "Nocny"
         }
       },
+      "dishwasher_cycle_dw80b7070ap": {
+        "name": "Cykl",
+        "state": {
+          "82": "Automatyczny",
+          "83": "Normalny",
+          "84": "Intensywny",
+          "85": "Delikatne",
+          "86": "Express 60",
+          "90": "Wstępne spłukiwanie",
+          "88": "Samoczyszczenie",
+          "8e": "Tworzywa sztuczne",
+          "8d": "Garnki i patelnie",
+          "8f": "Dziecięce",
+          "02": "Nocny"
+        }
+      },
       "dispense_type": {
         "name": "Rodzaj nalewania"
       },
@@ -747,7 +766,15 @@
           "0b": "Odświeżanie powietrzem",
           "0d": "Pielęgnacja pościeli powietrzem",
           "0c": "Higiena powietrzem",
-          "87": "Suszenie na półce"
+          "87": "Suszenie na półce",
+          "0e": "Intensywne",
+          "15": "Tkaniny niemnące",
+          "65": "Wełna",
+          "74": "Odzież sportowa",
+          "7d": "Odświeżanie",
+          "7e": "Napowietrzanie",
+          "82": "Mały wsad",
+          "83": "Ekspresowy 40'"
         }
       },
       "dryer_cycle_table_03": {
@@ -1279,7 +1306,15 @@
           "e5": "Ręczniki",
           "c3": "Odzież wierzchnia",
           "c1": "Power Bubble",
-          "3c": "Oszczędzanie energii"
+          "3c": "Oszczędzanie energii",
+          "0e": "Intensywne",
+          "15": "Tkaniny niemnące",
+          "16": "Odzież sportowa",
+          "21": "Ręczniki",
+          "f2": "Głęboka para",
+          "f3": "Antyalergiczny",
+          "f4": "Ekspresowy 15'",
+          "f5": "Samoczyszczenie+"
         }
       },
       "washer_cycle_table_02": {
@@ -1840,6 +1875,9 @@
       "burner_power_level": {
         "name": "Pole grzejne {number} — poziom mocy"
       },
+      "burner_timer_remaining": {
+        "name": "Pole grzejne {number} — pozostały czas minutnika"
+      },
       "clean_level": {
         "name": "Poziom czyszczenia"
       },
@@ -1968,13 +2006,15 @@
       "diagnosis": {
         "name": "Diagnostyka",
         "state": {
-          "ready": "Gotowe"
+          "ready": "Gotowe",
+          "pause": "Wstrzymane"
         }
       },
       "diagnosis_status": {
         "name": "Stan diagnostyki",
         "state": {
-          "ready": "Gotowe"
+          "ready": "Gotowe",
+          "pause": "Wstrzymane"
         }
       },
       "drum_clean_cycles_remaining": {
@@ -2050,6 +2090,12 @@
       },
       "fridge_temperature": {
         "name": "Temperatura chłodziarki"
+      },
+      "freezer_target_temperature": {
+        "name": "Docelowa temperatura zamrażarki"
+      },
+      "fridge_target_temperature": {
+        "name": "Docelowa temperatura chłodziarki"
       },
       "kimchi_ripening_status": {
         "name": "{instance_name} — stan dojrzewania"
@@ -2170,6 +2216,7 @@
           "delaywash": "Opóźniony start",
           "weightsensing": "Ważenie wsadu",
           "laundrysensing": "Wykrywanie załadunku",
+          "dirtysensing": "Wykrywanie zabrudzeń",
           "wash": "Pranie",
           "rinse": "Płukanie",
           "spin": "Wirowanie",
@@ -2177,6 +2224,7 @@
           "steaming": "Para",
           "airwashing": "Air Wash",
           "aidrying": "Suszenie AI",
+          "cleaningfilter": "Czyszczenie filtra",
           "drying": "Suszenie",
           "dryingwithdooropen": "Wentylacja",
           "cooling": "Chłodzenie",
@@ -2254,6 +2302,9 @@
           "wash": "Umyj",
           "replace": "Wymień"
         }
+      },
+      "water_filter_state": {
+        "name": "Stan filtra wody"
       },
       "ice_making_status": {
         "name": "{instance_name} — stan produkcji",
@@ -2920,6 +2971,18 @@
       "sound_grouping": {
         "name": "Grupowanie dźwięku"
       },
+      "private_rear_sound": {
+        "name": "Prywatny dźwięk tylny"
+      },
+      "virtual_sound": {
+        "name": "Dźwięk wirtualny"
+      },
+      "moderate_bass": {
+        "name": "Umiarkowany bas"
+      },
+      "sound_elevation": {
+        "name": "Uniesienie dźwięku"
+      },
       "auto_update": {
         "name": "Automatyczna aktualizacja"
       },
@@ -3230,6 +3293,7 @@
       "reauth_unsupported": "To urządzenie nie ma tutaj poświadczeń do odnowienia. Jeśli przestało odpowiadać, usuń je i dodaj ponownie."
     },
     "progress": {
+      "probing": "Łączenie z {host}. Może to potrwać kilka minut, jeśli urządzenie odpowiada powoli.",
       "legacy_token": "Oczekiwanie, aż {host} wyśle token urządzenia do Home Assistant na porcie 8889. Gdy Home Assistant czeka, włącz funkcję Remote Control, Smart Control lub Smart Connect zgodnie z instrukcją obsługi Twojego modelu. Może to potrwać do półtorej minuty."
     }
   },
@@ -3245,7 +3309,9 @@
           "debug_write": "Debugowanie: zapis do zasobu",
           "camera_casting": "Przesyłanie kamer",
           "push_input_changes": "Natychmiastowe zmiany wejścia",
-          "wake_mac": "Adres Wake-on-LAN"
+          "wake_mac": "Adres Wake-on-LAN",
+          "freezer_door": "Drzwi zamrażarki",
+          "power_correction": "Korekta mocy"
         }
       },
       "settings": {
@@ -3345,6 +3411,21 @@
         "data": {
           "wake_mac": "Adres MAC"
         }
+      },
+      "freezer_door": {
+        "title": "Drzwi zamrażarki",
+        "description": "Włącz to tylko wtedy, gdy drzwi zamrażarki są pokazywane jako otwarte przy otwartych samych drzwiach chłodziarki, a jako zamknięte, gdy otwarte są jedne i drugie. LocalThings ustala wtedy rzeczywisty stan drzwi zamrażarki na podstawie obu odczytów. Stan ten aktualizuje się około 2 sekundy później.",
+        "data": {
+          "freezer_door_xor": "Ustalaj stan drzwi zamrażarki na podstawie odczytów obu drzwi"
+        }
+      },
+      "power_correction": {
+        "title": "Korekta mocy",
+        "description": "Niektóre lodówki zgłaszają moc około 15 razy większą, niż pobierają. LocalThings porównuje moc z licznikiem energii, co trwa co najmniej dobę, i pyta o zgodę, zanim cokolwiek skoryguje.\n\nUżywany współczynnik: {factor}\n\nWłączenie lub wyłączenie korekty powoduje skok w historii mocy. Ponowny pomiar usuwa współczynnik i pokazuje moc bez korekty, dopóki nie zaakceptujesz nowego.",
+        "data": {
+          "power_correction": "Koryguj moc, gdy jest pokazywana jako zbyt wysoka",
+          "restart_power_calibration": "Usuń współczynnik i zmierz ponownie"
+        }
       }
     },
     "error": {
@@ -3373,6 +3454,51 @@
     "removed_entities": {
       "title": "Usunięto encje z {device_name}",
       "description": "LocalThings usunął z {device_name} encje, których już nie udostępnia, zwykle dlatego, że w tej wersji stały się innym rodzajem encji. Te automatyzacje i skrypty nadal się do nich odwołują:\n\n{entities}\n\nZaktualizuj je, aby używały encji zastępczych ze strony urządzenia, a następnie zamknij to powiadomienie."
+    },
+    "freezer_door_encoded": {
+      "title": "Drzwi zamrażarki w {device_name} mogą być pokazywane błędnie",
+      "fix_flow": {
+        "step": {
+          "freezer_open": {
+            "title": "Sprawdź drzwi zamrażarki w {device_name}",
+            "description": "Za każdym razem, gdy drzwi chłodziarki się otwierają lub zamykają, w Home Assistant zmienia się też stan drzwi zamrażarki. Niektóre lodówki zgłaszają drzwi w ten sposób, a LocalThings potrafi ustalić na tej podstawie rzeczywisty stan drzwi zamrażarki.\n\nKrótki test pokaże, czy Twoja lodówka do nich należy. Otwórz tylko drzwi zamrażarki, zostaw je otwarte, a potem przejdź dalej. Sprawdzenie trwa kilka sekund."
+          },
+          "both_open": {
+            "title": "Sprawdź drzwi zamrażarki w {device_name}",
+            "description": "Zostaw drzwi zamrażarki otwarte, otwórz też drzwi chłodziarki, a potem przejdź dalej."
+          }
+        },
+        "error": {
+          "fridge_open": "Drzwi chłodziarki są zgłaszane jako otwarte. Zamknij je, zostaw drzwi zamrażarki otwarte i spróbuj ponownie.",
+          "freezer_closed": "Drzwi zamrażarki nie są jeszcze zgłaszane jako otwarte. Otwórz je i spróbuj ponownie.",
+          "fridge_closed": "Drzwi chłodziarki nie są jeszcze zgłaszane jako otwarte. Zostaw jedne i drugie drzwi otwarte i spróbuj ponownie.",
+          "unsettled": "Stan drzwi zmienił się podczas testu. Zostaw je tak, jak są, i spróbuj ponownie.",
+          "cannot_read": "LocalThings nie mógł odczytać stanu drzwi. Sprawdź, czy lodówka jest połączona, i spróbuj ponownie."
+        },
+        "abort": {
+          "not_encoded": "Drzwi zamrażarki są zgłaszane jako otwarte, gdy otwarte są jedne i drugie drzwi, więc ta lodówka nie zgłasza drzwi w ten sposób. Nic nie zostało zmienione, a LocalThings nie zapyta ponownie.\n\nNadal możesz to zmienić dla {device_name} w Konfiguruj > Drzwi zamrażarki.",
+          "not_loaded": "To urządzenie nie jest jeszcze połączone. Spróbuj ponownie, gdy się wczyta."
+        }
+      }
+    },
+    "power_too_high": {
+      "title": "Moc {device_name} jest pokazywana jako zbyt wysoka",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Skorygować moc {device_name}?",
+            "description": "Ta lodówka zgłasza moc około {factor} razy większą, niż wynika z jej własnego licznika energii. Średnio zgłaszała {reported} W, a według licznika jest to około {counted} W.\n\nLocalThings może podzielić moc przez ten współczynnik. W historii mocy pojawi się wtedy nagły spadek, ponieważ zapisane już wartości się nie zmienią. Suma energii pozostanie bez zmian.\n\nLocalThings będzie jeszcze przez kilka dni poprawiać współczynnik, a potem już go nie zmieni. Korektę można wyłączyć w Konfiguruj > Korekta mocy.",
+            "menu_options": {
+              "apply": "Skoryguj moc",
+              "decline": "Pozostaw bez zmian i nie pytaj ponownie"
+            }
+          }
+        },
+        "abort": {
+          "not_needed": "Najnowsze odczyty nie wskazują już na zbyt wysoką moc, więc nic nie zostało zmienione.",
+          "not_loaded": "To urządzenie nie jest jeszcze połączone. Spróbuj ponownie, gdy się wczyta."
+        }
+      }
     }
   },
   "exceptions": {
@@ -3611,6 +3737,7 @@
         "door_cooler": "Drzwi chłodziarki",
         "door_fridge": "Drzwi chłodziarki",
         "door_cvroom": "Drzwi strefy Flex",
+        "door_midroom": "Drzwi środkowej komory",
         "door_winecellar": "Drzwi winiarki",
         "door_onedoorfreezer": "Drzwi główne",
         "door_onedoorkimchi": "Drzwi główne",

@@ -136,6 +136,9 @@
       "softener_low": {
         "name": "Nivo omekšivača nizak"
       },
+      "rinse_aid_empty": {
+        "name": "Nema sredstva za ispiranje"
+      },
       "add_wash_available": {
         "name": "Dodavanje veša dozvoljeno"
       },
@@ -688,6 +691,22 @@
           "0f": "Noćno"
         }
       },
+      "dishwasher_cycle_dw80b7070ap": {
+        "name": "Ciklus",
+        "state": {
+          "82": "Automatski",
+          "83": "Normalno",
+          "84": "Intenzivno",
+          "85": "Osetljivo",
+          "86": "Brzi 60",
+          "90": "Prethodno ispiranje pod pritiskom",
+          "88": "Samočišćenje",
+          "8e": "Plastika",
+          "8d": "Šerpe i tiganji",
+          "8f": "Nega beba",
+          "02": "Noćno"
+        }
+      },
       "dispense_type": {
         "name": "Tip doziranja"
       },
@@ -747,7 +766,15 @@
           "0b": "Osvežavanje vazduhom",
           "0d": "Nega posteljine vazduhom",
           "0c": "Higijena vazduhom",
-          "87": "Sušenje na rešetki"
+          "87": "Sušenje na rešetki",
+          "0e": "Intenzivno",
+          "15": "Lako održavanje",
+          "65": "Vuna",
+          "74": "Sportska odeća",
+          "7d": "Osvežavanje",
+          "7e": "Provetravanje hladnim vazduhom",
+          "82": "Mala količina veša",
+          "83": "Ekspres 40'"
         }
       },
       "dryer_cycle_table_03": {
@@ -1290,7 +1317,15 @@
           "e5": "Peškiri",
           "c3": "Odeća za spoljne aktivnosti",
           "c1": "Power Bubble",
-          "3c": "Ušteda energije"
+          "3c": "Ušteda energije",
+          "0e": "Intenzivno pranje",
+          "15": "Lako održavanje",
+          "16": "Sportska odeća",
+          "21": "Peškiri",
+          "f2": "Dubinska para",
+          "f3": "Antialergijski program",
+          "f4": "Ekspres 15'",
+          "f5": "Samočišćenje+"
         }
       },
       "washer_cycle_table_02": {
@@ -1840,6 +1875,9 @@
       "burner_power_level": {
         "name": "Nivo snage gorionika {number}"
       },
+      "burner_timer_remaining": {
+        "name": "Preostalo vreme na tajmeru gorionika {number}"
+      },
       "clean_level": {
         "name": "Nivo čistoće"
       },
@@ -1968,13 +2006,15 @@
       "diagnosis": {
         "name": "Dijagnostika",
         "state": {
-          "ready": "Spremno"
+          "ready": "Spremno",
+          "pause": "Pauzirano"
         }
       },
       "diagnosis_status": {
         "name": "Status dijagnostike",
         "state": {
-          "ready": "Spremno"
+          "ready": "Spremno",
+          "pause": "Pauzirano"
         }
       },
       "drum_clean_cycles_remaining": {
@@ -2050,6 +2090,12 @@
       },
       "fridge_temperature": {
         "name": "Temperatura frižidera"
+      },
+      "freezer_target_temperature": {
+        "name": "Ciljna temperatura zamrzivača"
+      },
+      "fridge_target_temperature": {
+        "name": "Ciljna temperatura frižidera"
       },
       "kimchi_ripening_status": {
         "name": "{instance_name} - status sazrevanja"
@@ -2170,6 +2216,7 @@
           "delaywash": "Odložen start",
           "weightsensing": "Uzorkovanje težine veša",
           "laundrysensing": "Prepoznavanje veša",
+          "dirtysensing": "Prepoznavanje zaprljanosti",
           "wash": "Pranje",
           "rinse": "Ispiranje",
           "spin": "Centrifuga",
@@ -2177,6 +2224,7 @@
           "steaming": "Tretman parom",
           "airwashing": "Osvežavanje vazduhom",
           "aidrying": "AI sušenje",
+          "cleaningfilter": "Čišćenje filtera",
           "drying": "Sušenje",
           "dryingwithdooropen": "Provetravanje",
           "cooling": "Hlađenje",
@@ -2254,6 +2302,9 @@
           "wash": "Operite",
           "replace": "Zamenite"
         }
+      },
+      "water_filter_state": {
+        "name": "Status filtera za vodu"
       },
       "ice_making_status": {
         "name": "{instance_name} - status pravljenja leda",
@@ -2920,6 +2971,18 @@
       "sound_grouping": {
         "name": "Grupisanje zvuka"
       },
+      "private_rear_sound": {
+        "name": "Privatni zadnji zvuk"
+      },
+      "virtual_sound": {
+        "name": "Virtuelni zvuk"
+      },
+      "moderate_bass": {
+        "name": "Umereni bas"
+      },
+      "sound_elevation": {
+        "name": "Podizanje zvuka"
+      },
       "auto_update": {
         "name": "Automatsko ažuriranje"
       },
@@ -3230,6 +3293,7 @@
       "reauth_unsupported": "Ovaj uređaj nema kredencijal koji se ovde može obnoviti. Ako je prestao da odgovara, uklonite ga i ponovo ga dodajte."
     },
     "progress": {
+      "probing": "Povezivanje sa {host}. Ovo može da potraje nekoliko minuta ako uređaj sporo odgovara.",
       "legacy_token": "Čeka se da {host} pošalje token uređaja u Home Assistant na port 8889. Dok Home Assistant čeka, uključite Remote Control, Smart Control ili Smart Connect prema uputstvu za vaš model. Ovo traje do minut i po."
     }
   },
@@ -3245,7 +3309,9 @@
           "debug_write": "Otklanjanje grešaka: upisivanje u resurs",
           "camera_casting": "Prenos kamera",
           "push_input_changes": "Trenutne promene ulaza",
-          "wake_mac": "Wake-on-LAN adresa"
+          "wake_mac": "Wake-on-LAN adresa",
+          "freezer_door": "Vrata zamrzivača",
+          "power_correction": "Ispravka snage"
         }
       },
       "settings": {
@@ -3345,6 +3411,21 @@
         "data": {
           "wake_mac": "MAC adresa"
         }
+      },
+      "freezer_door": {
+        "title": "Vrata zamrzivača",
+        "description": "Uključite ovo samo ako se vrata zamrzivača prikazuju kao otvorena kada su otvorena samo vrata frižidera, a kao zatvorena kada su otvorena oba. LocalThings tada iz oba očitavanja utvrđuje stvarno stanje vrata zamrzivača. Ono se ažurira oko 2 sekunde kasnije.",
+        "data": {
+          "freezer_door_xor": "Utvrdi vrata zamrzivača iz očitavanja oba vrata"
+        }
+      },
+      "power_correction": {
+        "title": "Ispravka snage",
+        "description": "Neki frižideri prijavljuju oko 15 puta veću snagu nego što troše. LocalThings poredi snagu sa brojačem energije, što traje najmanje jedan dan, i pita vas pre nego što bilo šta ispravi.\n\nFaktor u upotrebi: {factor}\n\nUključivanje ili isključivanje ispravke izaziva skok u istoriji snage. Ponovno merenje zaboravlja faktor i prikazuje neispravljenu snagu dok ne prihvatite novi.",
+        "data": {
+          "power_correction": "Ispravi snagu kada se prikazuje previsoko",
+          "restart_power_calibration": "Zaboravi faktor i meri ponovo"
+        }
       }
     },
     "error": {
@@ -3373,6 +3454,51 @@
     "removed_entities": {
       "title": "Entiteti uklonjeni sa {device_name}",
       "description": "LocalThings je sa {device_name} uklonio entitete koje više ne pruža, obično zato što su u ovoj verziji postali druga vrsta entiteta. Ove automatizacije i skripte i dalje upućuju na njih:\n\n{entities}\n\nAžurirajte ih da koriste zamenske entitete sa stranice uređaja, a zatim odbacite ovo obaveštenje."
+    },
+    "freezer_door_encoded": {
+      "title": "Vrata zamrzivača na {device_name} možda se prikazuju pogrešno",
+      "fix_flow": {
+        "step": {
+          "freezer_open": {
+            "title": "Provera vrata zamrzivača na {device_name}",
+            "description": "Svaki put kada se vrata frižidera otvore ili zatvore, u Home Assistant-u se menjaju i vrata zamrzivača. Neki frižideri prijavljuju vrata na ovaj način i LocalThings iz toga može da utvrdi stvarno stanje vrata zamrzivača.\n\nKratak test pokazuje da li je vaš jedan od njih. Otvorite samo vrata zamrzivača, ostavite ih otvorena, pa nastavite. Provera traje nekoliko sekundi."
+          },
+          "both_open": {
+            "title": "Provera vrata zamrzivača na {device_name}",
+            "description": "Ostavite vrata zamrzivača otvorena, otvorite i vrata frižidera, pa nastavite."
+          }
+        },
+        "error": {
+          "fridge_open": "Vrata frižidera se prikazuju kao otvorena. Zatvorite ih, ostavite vrata zamrzivača otvorena i pokušajte ponovo.",
+          "freezer_closed": "Vrata zamrzivača se još ne prikazuju kao otvorena. Otvorite ih i pokušajte ponovo.",
+          "fridge_closed": "Vrata frižidera se još ne prikazuju kao otvorena. Držite oba vrata otvorena i pokušajte ponovo.",
+          "unsettled": "Vrata su se promenila tokom testa. Ostavite ih kako jesu i pokušajte ponovo.",
+          "cannot_read": "LocalThings nije mogao da očita vrata. Proverite da li je frižider povezan i pokušajte ponovo."
+        },
+        "abort": {
+          "not_encoded": "Vrata zamrzivača se prikazuju kao otvorena dok su oba vrata otvorena, pa ovaj frižider ne prijavljuje vrata na taj način. Ništa nije promenjeno i LocalThings neće ponovo pitati.\n\nOvo i dalje možete promeniti za {device_name} u Konfiguriši > Vrata zamrzivača.",
+          "not_loaded": "Ovaj uređaj još uvek nije povezan. Pokušajte ponovo kada se učita."
+        }
+      }
+    },
+    "power_too_high": {
+      "title": "Snaga za {device_name} prikazuje se previsoko",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Ispraviti snagu za {device_name}?",
+            "description": "Ovaj frižider prijavljuje oko {factor} puta veću snagu nego što proizlazi iz njegovog brojača energije. U proseku je prijavio {reported} W, a prema brojaču je to oko {counted} W.\n\nLocalThings može da podeli snagu ovim faktorom. U istoriji snage će se tada pojaviti nagli pad, jer se već zabeležene vrednosti ne menjaju. Ukupna energija ostaje ista.\n\nLocalThings još nekoliko dana poboljšava faktor, a zatim ga više ne menja. Ispravku možete isključiti u Konfiguriši > Ispravka snage.",
+            "menu_options": {
+              "apply": "Ispravi snagu",
+              "decline": "Ostavi kako jeste i ne pitaj ponovo"
+            }
+          }
+        },
+        "abort": {
+          "not_needed": "Prema najnovijim očitavanjima snaga više nije previsoka, pa ništa nije promenjeno.",
+          "not_loaded": "Ovaj uređaj još uvek nije povezan. Pokušajte ponovo kada se učita."
+        }
+      }
     }
   },
   "exceptions": {
@@ -3611,6 +3737,7 @@
         "door_cooler": "Vrata frižidera",
         "door_fridge": "Vrata frižidera",
         "door_cvroom": "Vrata fleksibilne zone",
+        "door_midroom": "Vrata srednjeg odeljka",
         "door_winecellar": "Vrata vinskog vitrina",
         "door_onedoorfreezer": "Glavna vrata",
         "door_onedoorkimchi": "Glavna vrata",

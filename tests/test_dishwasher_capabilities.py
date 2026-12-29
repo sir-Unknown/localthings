@@ -43,6 +43,15 @@ class TestCycleOptions:
 
         assert key == "dishwasher_cycle_dw8000f"
 
+    def test_the_dw80b7070ap_takes_its_own_labels(self):
+        """Its 90 is a 10-minute, unheated Pre blast by its own time and
+        temperature lists, where the shared labels read Self clean."""
+        desc = self._cycle()
+
+        key = desc.translation_key(self._described("DA_DW_TP1_21_COMMON_DW80B7070AP/DD92-00079A_1"))
+
+        assert key == "dishwasher_cycle_dw80b7070ap"
+
     def test_a_model_without_its_own_labels_keeps_the_shared_ones(self):
         desc = self._cycle()
 
@@ -164,8 +173,9 @@ def test_diagnosis_status_is_a_translatable_enum():
         if e.key == "diagnosis_status" and isinstance(e, SensorDesc)
     )
     assert desc.device_class == "enum"
-    assert desc.options == ("ready",)
+    assert desc.options == ("ready", "pause")
     assert desc.value_fn("Ready") == "ready"
+    assert desc.value_fn("Pause") == "pause"
 
 
 class TestDishwasherSettings:
@@ -174,6 +184,41 @@ class TestDishwasherSettings:
     @staticmethod
     def _desc(key):
         return next(e for e in dishwasher.DISHWASHER_SETTINGS.entities if e.key == key)
+
+    def test_sanitize_reads_and_writes_sanitizingwash_field(self):
+        """DW8000F boards name the field sanitizingwash, not sanitize."""
+        desc = self._desc("sanitize")
+        rep = {"x.com.samsung.da.sanitizingwash": "On"}
+        assert desc.exists_fn(rep, {}) is True
+        assert desc.rep_fn(rep) is True
+        assert desc.rep_fn({"x.com.samsung.da.sanitizingwash": "Off"}) is False
+        assert desc.write_fn("Off", rep) == (
+            ["dishwasher", "vs", "0"],
+            {"x.com.samsung.da.sanitizingwash": "Off"},
+        )
+
+    def test_sanitize_keeps_the_sanitize_field(self):
+        desc = self._desc("sanitize")
+        rep = {"x.com.samsung.da.sanitize": "On"}
+        assert desc.exists_fn(rep, {}) is True
+        assert desc.rep_fn(rep) is True
+        assert desc.write_fn("Off", rep) == (
+            ["dishwasher", "vs", "0"],
+            {"x.com.samsung.da.sanitize": "Off"},
+        )
+
+    def test_add_rinse_reads_and_writes(self):
+        desc = self._desc("add_rinse")
+        assert desc.value_fn("1") is True
+        assert desc.value_fn("0") is False
+        assert desc.write_fn("On", {}) == (
+            ["dishwasher", "vs", "0"],
+            {"x.com.samsung.da.addRinse": "1"},
+        )
+        assert desc.write_fn("Off", {}) == (
+            ["dishwasher", "vs", "0"],
+            {"x.com.samsung.da.addRinse": "0"},
+        )
 
     def test_speed_booster_reads_and_writes(self):
         desc = self._desc("speed_booster")
@@ -216,6 +261,21 @@ class TestDishwasherSettings:
             {"x.com.samsung.da.zoneBooster": "OFF_OFF"},
         )
 
+    @pytest.mark.parametrize(
+        ("key", "field", "supported"),
+        [
+            ("speed_booster", "speedBooster", "supportedSpeedBooster"),
+            ("zone_booster", "zoneBooster", "supportedZoneBooster"),
+        ],
+    )
+    def test_a_booster_without_its_value_list_is_not_offered(self, key, field, supported):
+        """#1317: the board reports both fields but answers 4.00 to a write."""
+        desc = self._desc(key)
+        rep = {f"x.com.samsung.da.{field}": "Off"}
+        assert desc.exists_fn(rep, {}) is False
+        assert desc.exists_fn({**rep, f"x.com.samsung.da.{supported}": []}, {}) is False
+        assert desc.exists_fn({**rep, f"x.com.samsung.da.{supported}": ["Off", "On"]}, {}) is True
+
     def test_rinse_aid_dose_reads_and_writes_the_reported_levels(self):
         """A DW90F89P0USRAA reads 4 of 0 to 6, which the app shows as the fifth
         of its seven doses."""
@@ -231,6 +291,7 @@ class TestDishwasherSettings:
         "key",
         [
             "sanitize",
+            "add_rinse",
             "speed_booster",
             "hi_temp_wash",
             "heated_dry",
@@ -246,6 +307,7 @@ class TestDishwasherSettings:
         "key",
         [
             "sanitize",
+            "add_rinse",
             "speed_booster",
             "hi_temp_wash",
             "heated_dry",
@@ -256,3 +318,46 @@ class TestDishwasherSettings:
     )
     def test_not_yet_fetched_stub_still_binds(self, key):
         assert self._desc(key).exists_fn({"href": "/dishwasher/vs/0"}, {}) is True
+
+
+class TestRinseAidEmpty:
+    """A DW8000F reports RinseA_Empty in /alarms/vs/0 when the rinse aid
+    runs out, alongside other firing codes such as DoorA_Opened."""
+
+    @staticmethod
+    def _desc():
+        return next(e for e in dishwasher.ALARMS.entities if e.key == "rinse_aid_empty")
+
+    @staticmethod
+    def _rep(*codes, state="Created"):
+        return {
+            "x.com.samsung.da.items": [
+                {"x.com.samsung.da.code": code, "x.com.samsung.da.state": state} for code in codes
+            ]
+        }
+
+    def test_rinse_aid_empty_alone(self):
+        assert self._desc().rep_fn(self._rep("RinseA_Empty")) is True
+
+    def test_rinse_aid_empty_alongside_other_codes(self):
+        assert self._desc().rep_fn(self._rep("DoorA_Opened", "RinseA_Empty")) is True
+
+    def test_no_rinse_aid_alarm(self):
+        assert self._desc().rep_fn(self._rep("DoorA_Opened")) is False
+        assert self._desc().rep_fn({}) is False
+        assert self._desc().rep_fn({"x.com.samsung.da.items": []}) is False
+
+    def test_cleared_rinse_aid_alarm_reads_off(self):
+        # Same Deleted-row retention alarm_code already skips.
+        assert self._desc().rep_fn(self._rep("RinseA_Empty", state="Deleted")) is False
+
+    def test_alarm_code_sensor_is_kept(self):
+        keys = [e.key for e in dishwasher.ALARMS.entities]
+        assert keys == ["alarm_code", "rinse_aid_empty"]
+
+    def test_dw90f79f1u01_capture_reads_on(self):
+        # Captured with RinseA_Empty firing alongside DoorA_Opened.
+        from tests.conftest import _load_device
+
+        resources = _load_device("dishwasher_dw90f79f1u01")
+        assert self._desc().rep_fn(resources["/alarms/vs/0"]) is True
