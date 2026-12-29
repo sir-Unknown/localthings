@@ -1070,7 +1070,7 @@ def test_a_reconnect_lookup_never_sweeps_inline(monkeypatch) -> None:
     silent: list = []
 
     moved = _REAL_MOVED_SECURE_PORT("10.0.0.1", 40294, on_silent=lambda: silent.append(1))
-    assert moved is None
+    assert moved == (None, False)
     assert sweeps == []
     assert silent == [1]
 

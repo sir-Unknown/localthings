@@ -795,7 +795,7 @@ def _wedged(*, answers_plaintext: bool):
     a failed one here: a handshake timeout is otherwise deferred
     `_POLL_TIMEOUT_LIMIT` times first (see _defer_reconnect_for)."""
 
-    def _lookup(host, current, device_id=None, *, probe_scan=False, include_current=False):
+    def _lookup(host, current, device_id=None, *, probe_scan=False, **_):
         return None, answers_plaintext
 
     with (
